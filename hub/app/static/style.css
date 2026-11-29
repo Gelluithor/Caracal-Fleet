@@ -1128,7 +1128,8 @@ li.g-row.dragging { opacity: .45; }
 .lp-screen.left .lp-main { left: var(--sw); }
 .lp-screen iframe { position: absolute; border: 0; transform-origin: 0 0; }
 .lp-screen iframe[data-lp=side] { right: 0; top: 0; width: calc(var(--sw) * 4); height: calc((100% - var(--th)) * 4); transform: scale(.25); }
-.lp-screen.left iframe[data-lp=side] { right: auto; left: 0; }
+.lp-screen iframe[data-lp=side] { transform-origin: 100% 0; }   /* shrinks towards its own edge */
+.lp-screen.left iframe[data-lp=side] { right: auto; left: 0; transform-origin: 0 0; }
 .lp-screen iframe[data-lp=ticker] { left: 0; bottom: 0; width: 400%; height: calc(var(--th) * 4); transform: scale(.25); transform-origin: 0 100%; }
 .map { height: calc(100vh - 230px); min-height: 380px; border-top: 1px solid var(--line); }
 .map-card { overflow: hidden; }

@@ -709,6 +709,8 @@ function deviceActions(d = null) {
     A(cmd, 'next', t('act_next'), { act: 'next', disabled: off }),
     A(cmd, 'refresh', t('act_reload'), { act: 'reload', disabled: off || !has('reload'), why: off ? t('offline') : why(has('reload')) }),
     A(cmd, 'restart', t('act_restart_player'), { act: 'restart_player', disabled: off }),
+    (!d || d.screen !== 'off') && A('screenSet', 'moon', t('screenSwitchOff'), { data: { state: 'off' }, disabled: off || !screen, why: screenWhy }),
+    (!d || d.screen === 'off') && A('screenSet', 'sun', t('screenSwitchOn'), { data: { state: 'on' }, disabled: off || !screen, why: screenWhy }),
   ].filter(Boolean) : [];
   const menus = [
     { ic: 'playlists', label: t('menuContent'), sections: [
@@ -739,8 +741,6 @@ function deviceActions(d = null) {
       [manage && d && A('diagnostics', 'audit', t('diagnostics'), { disabled: off || !agent, why: agentWhy })],
       [install && d && A('provision', 'ssh', t('sshInstall'), { data: { host: d.ip || '', name: d.name } }),
         d && canOn(d, 'console') && A('', 'console', t('console'), { href: '#/console/' + encodeURIComponent(d.id) })],
-      [ctl && (!d || d.screen !== 'off') && A('screenSet', 'moon', t('screenSwitchOff'), { data: { state: 'off' }, disabled: off || !screen, why: screenWhy }),
-        ctl && (!d || d.screen === 'off') && A('screenSet', 'sun', t('screenSwitchOn'), { data: { state: 'on' }, disabled: off || !screen, why: screenWhy })],
       [manage && A('bulkSetHub', 'upload', t('act_set_hub')),
         ctl && A(cmd, 'power', t('act_reboot'), { act: 'reboot', cls: 'danger', disabled: off })],
     ] },
@@ -1411,6 +1411,11 @@ async function diagnosticsDialog(id) {
 }
 
 // Commands whose result a dialog shows: trying a watcher or a Grafana tag, the notification log.
+// what the device could do with the screen: HDMI-CEC to the TV and the HDMI picture (agent 4.20 tells it all)
+function screenResultText(r, state) {
+  const cec = r.cec === true ? 'ok' : r.cec === false ? 'none' : r.cec === 'no_answer' ? 'no_tv' : r.cec || 'none';
+  return t('screenResult_' + cec + (cec === 'ok' || cec === 'none' ? '_' + state : ''));
+}
 async function commandResult(id, action, payload = {}, timeout = 90000) {
   const r = await api(`/api/devices/${encodeURIComponent(id)}/commands`, { method: 'POST', json: { action, payload } });
   const end = Date.now() + timeout;
@@ -3746,10 +3751,23 @@ function animateModalClose(dlg) {
   };
 }
 
-function modal({ title, body, submit = t('save'), danger = false, wide = false, onSubmit, onOpen }) {
-  const dlg = $('#modal');
-  animateModalClose(dlg);
-  if (dlg.classList.contains('closing')) { clearTimeout(MODAL.timer); MODAL.close(); }
+// stack: a dialog over the open one (a choice made inside a dialog, a confirmation), which stays as it is under it
+// and gets the result; without it a dialog replaces the open one
+function modal({ title, body, submit = t('save'), danger = false, wide = false, onSubmit, onOpen, stack = false }) {
+  const nested = stack && $('#modal').open && !$('#modal').classList.contains('closing');
+  const dlg = nested ? document.body.appendChild(document.createElement('dialog')) : $('#modal');
+  if (nested) {
+    const close = dlg.close.bind(dlg);
+    dlg.close = value => {
+      if (!dlg.open || dlg.classList.contains('closing')) return;
+      dlg.classList.add('closing');
+      setTimeout(() => close(value), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150);
+    };
+    dlg.addEventListener('close', () => dlg.remove(), { once: true });
+  } else {
+    animateModalClose(dlg);
+    if (dlg.classList.contains('closing')) { clearTimeout(MODAL.timer); MODAL.close(); }
+  }
   dlg.className = wide ? 'wide' : '';
   dlg.innerHTML = `<form method="dialog" class="modal-form" novalidate><header><h2>${title}</h2><button type="button" class="icon-btn ghost" data-close>${icon('x')}</button></header>
     <div class="modal-body">${body}</div><div class="form-error" id="mErr"></div>
@@ -3779,7 +3797,7 @@ function modal({ title, body, submit = t('save'), danger = false, wide = false, 
 function confirmBox(text, danger = true, submit = t('confirm')) {
   return new Promise(resolve => {
     let ok = false;
-    const dlg = modal({ title: t('areYouSure'), body: `<p>${text}</p>`, submit, danger, onSubmit: () => { ok = true; } });
+    const dlg = modal({ title: t('areYouSure'), body: `<p>${text}</p>`, submit, danger, stack: true, onSubmit: () => { ok = true; } });
     dlg.addEventListener('close', () => resolve(ok), { once: true });
   });
 }
@@ -5080,9 +5098,14 @@ Object.assign(ACTIONS_UI, {
     await api(`/api/rollouts/${b.dataset.id}/${b.dataset.act}`, { method: 'POST' });
     render();
   },
-  screenSet(b) {
-    const ids = b.dataset.id ? [b.dataset.id] : [...S.selected], payload = { state: b.dataset.state };
-    return ids.length === 1 ? sendCommand(ids[0], 'screen', payload) : sendBulk(ids, 'screen', payload);
+  async screenSet(b) {
+    const ids = b.dataset.id ? [b.dataset.id] : [...S.selected], state = b.dataset.state, payload = { state };
+    if (ids.length !== 1) return sendBulk(ids, 'screen', payload);
+    if (state === 'off' && !await confirmBox(t('confirmScreenOff', { name: esc(dev(ids[0])?.name || ids[0]) }), false, t('screenSwitchOff'))) return;
+    toast(t(state === 'off' ? 'screenGoingOff' : 'screenGoingOn'));
+    const r = await commandResult(ids[0], 'screen', payload, 60000);
+    toast(screenResultText(r, state), r.cec === 'ok' || (state === 'on' && r.cec === 'none') ? 'ok' : 'warn');
+    burst();
   },
   async schedDelete(b) {
     const s = S.sched.schedules.find(x => String(x.id) === b.dataset.id);
@@ -5625,7 +5648,7 @@ function widgetDialog({ deviceId = null, pid = null, item = null, pick = null, q
   const v = k => esc(q.get(k) || '');
   const type0 = q.get('type') || 'clock';
   modal({
-    title: pick ? t('zoneWidget_' + pick.zone) : item ? t('widgetEdit') : t('widgetAdd'), wide: true, submit: item || pick ? t('save') : t('add'),
+    title: pick ? t('zoneWidget_' + pick.zone) : item ? t('widgetEdit') : t('widgetAdd'), wide: true, submit: item || pick ? t('zoneUse') : t('add'), stack: !!pick,
     body: `<div class="widget-dlg"><div class="form">
       <div class="widget-types">${WIDGET_TYPES.map(x => `<label class="wt"><input type="radio" name="type" value="${x}" ${x === type0 ? 'checked' : ''}><span>${t('widget_' + x)}</span><small>${t('widgetHint_' + x)}</small></label>`).join('')}</div>
       <div class="row2" ${pick ? 'hidden' : ''}><label>${t('name')}<input name="name" value="${esc(item ? item.name : '')}" placeholder="${esc(t('widget_' + type0))}"></label>
@@ -6298,7 +6321,7 @@ function layoutDialog(ids) {
         const b = e.target.closest('[data-zone]');
         if (!b) return;
         const zone = b.dataset.zone;
-        widgetDialog({ pick: { zone, onPick: q => { z[zone] = { ...(z[zone] || {}), widget: q }; setTimeout(() => { draw(); }, 50); } }, query: z[zone] && z[zone].widget });
+        widgetDialog({ pick: { zone, onPick: q => { z[zone] = { ...(z[zone] || {}), widget: q }; draw(); } }, query: z[zone] && z[zone].widget });
       });
       draw();
     },

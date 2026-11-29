@@ -119,6 +119,9 @@ the node, and camera passwords are never shown and leave the command history onc
 - **Schedules:** global playlists by time of day and day of the week, screen hours (screens off outside them through
   HDMI power saving and HDMI-CEC) and actions at a given time (restarts, screens off/on, a playlist, a template, a
   notification, updates), in the hub's time zone
+- **Screen off and on:** a button next to the playback controls of a device. The TV goes to standby over HDMI-CEC
+  and the HDMI signal off; Fleet tells what the TV answered. With CARACAL 2026.11.29 and agent 4.20 the player keeps
+  the screen off (nothing plays, no video wakes it up)
 - **What plays when:** a day of every screen of a location or group, or a week of one device, from the schedules:
   playlists, screen hours, scheduled actions, emergency messages and items with a validity
 - **Versions of global playlists:** every change is kept (50 versions) and an earlier one can be brought back; before

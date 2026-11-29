@@ -813,6 +813,13 @@ def test_dark_websites_from_fleet(env):
     assert by_name['Dark dashboards']['dark'] == 'off'
     playlist = {x['name']: x for x in env['local'].get(env['node'] + '/api/player/playlist-expanded').json()}
     assert playlist['Forced']['dark'] == 'force' and playlist['Follows']['dark'] == 'dark'
+    # the screen layout travels the same way: a side panel with a widget reaches the node, {} takes it away
+    zones = {'side': {'width': 30, 'position': 'left', 'widget': 'type=weather&city=Brno'}}
+    run(env, 'player_settings', {'layout': zones})
+    assert device(env)['player_settings']['layout'] == zones
+    assert env['local'].get(env['node'] + '/api/player/layout').json() == zones
+    run(env, 'player_settings', {'layout': {}})
+    assert device(env)['player_settings']['layout'] == {}
     dash = next(x for name, x in playlist.items() if name.startswith('Dark dashboards'))
     assert dash['dark'] == 'off' and 'theme=dark' not in dash['source']
     # the collection follows the node again: Grafana gets its dark theme

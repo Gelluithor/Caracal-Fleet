@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from conftest import load_agent
+from conftest import load_agent, serve
 
 CAPS = {'notify': True, 'notify_settings': True, 'overlay': True, 'upload': True, 'add_grafana_tag': True,
         'player_settings': True}
@@ -229,8 +229,8 @@ def test_agent_screen_and_display_watch(tmp_path, monkeypatch):
             monitor['off'] = False
         return 0, f"DPMS is Enabled\n  Monitor is {'Off' if monitor['off'] else 'On'}\n" if args == ('q',) else ''
     mod.xset = xset
-    mod.cec_power = lambda on: False
-    assert agent.do_screen({'state': 'off'}) == {'screen': 'off', 'cec': False}
+    mod.cec_power = lambda on: {'cec': 'none'}
+    assert agent.do_screen({'state': 'off'}) == {'screen': 'off', 'picture': 'off', 'cec': 'none'}
     assert ('+dpms',) in calls and mod.screen_state() == 'off'
     assert agent.do_screen({'state': 'on'})['screen'] == 'on' and ('s', 'noblank') in calls
     with pytest.raises(RuntimeError):
@@ -257,3 +257,34 @@ def test_agent_screen_and_display_watch(tmp_path, monkeypatch):
     agent.display_checked = 0
     agent.check_display()
     assert agent.display['state'] == 'ok'
+
+
+def test_agent_screen_through_the_player(monkeypatch):
+    """CARACAL 2026.11.29: the player switches the screen; on Docker the agent adds HDMI-CEC and reports it all."""
+    import time
+    from fastapi import FastAPI, Request
+    mod = load_agent()
+    node, wish = FastAPI(), {}
+
+    @node.put('/api/fleet/v1/player/screen')
+    async def screen(req: Request):
+        wish.update(await req.json())
+        return {'ok': True, 'state': wish['state']}
+
+    @node.get('/api/fleet/v1/snapshot')
+    def snapshot():
+        report = {'state': wish.get('state'), 'picture': 'off' if wish.get('state') == 'off' else 'on', 'cec': 'none', 'at': time.time()}
+        return {'player': {'screen_power': wish.get('state', 'on'), 'screen': report if wish else None}}
+    url, _ = serve(node)
+    agent = mod.Agent({'hub': 'http://127.0.0.1:9', 'local_api': url, 'device_id': 'CRCL-P', 'device_token': 't'})
+    agent.local_session.headers.pop('X-Fleet-Key', None)
+    sent = []
+    mod.cec_power = lambda on: sent.append(on) or {'cec': 'ok', 'tv': 'on' if on else 'standby'}
+    mod.runtime = lambda: 'docker'
+    assert agent.capabilities().get('player_screen') is True
+    r = agent.do_screen({'state': 'off'})
+    assert r == {'screen': 'off', 'picture': 'off', 'cec': 'ok', 'tv': 'standby'} and wish['state'] == 'off' and sent == [False]
+    assert agent.do_screen({'state': 'on'})['tv'] == 'on' and sent == [False, True]
+    # a classic installation: the player itself speaks CEC, the agent leaves it alone
+    mod.runtime = lambda: 'host'
+    assert agent.do_screen({'state': 'off'})['cec'] == 'none' and sent == [False, True]

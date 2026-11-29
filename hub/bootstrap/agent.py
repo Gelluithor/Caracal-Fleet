@@ -34,7 +34,7 @@ from urllib.parse import quote, urlparse
 import psutil
 import requests
 
-VERSION = '4.19.0'
+VERSION = '4.20.0'
 CONFIG = Path(os.getenv('CARACAL_AGENT_CONFIG', '/etc/caracal-agent.json'))
 KEY_FILE = Path(os.getenv('CARACAL_FLEET_KEY_FILE', '/etc/caracal-fleet-key'))
 STATE = Path(os.getenv('CARACAL_AGENT_STATE', '/var/lib/caracal-agent/state.json'))
@@ -136,6 +136,8 @@ ENDPOINTS = {
     'add_multi': ('POST', '/api/fleet/v1/assets/multi'),
     'update_multi': ('PUT', '/api/fleet/v1/assets/multi/{id}'),
     'asset_scroll': ('PUT', '/api/fleet/v1/assets/{id}/scroll'),
+    # CARACAL 2026.11.29: the screen off and on through the player, which keeps it so and reports what it could do
+    'player_screen': ('PUT', '/api/fleet/v1/player/screen'),
 }
 # a widget item from Fleet: 'caracal-widget:<query>' becomes the node's own widget page
 WIDGET_PREFIX = 'caracal-widget:'
@@ -456,8 +458,9 @@ class Agent:
             'profiles': self.profiles_of(snap), 'notifications': self.notifications_of(snap),
             'admin': self.admin_of(snap), 'overlay': snap.get('overlay') if isinstance(snap.get('overlay'), dict) else None,
             'player_settings': snap.get('player_settings') if isinstance(snap.get('player_settings'), dict) else None,
-            # the screen: switched on or off (DPMS), whether the X display answers, and the node's black screen watch
-            'screen': screen_state(), 'display': self.display,
+            # the screen: switched on or off (the node's wish where it keeps one, else DPMS), whether the X display
+            # answers, and the node's black screen watch
+            'screen': player.get('screen_power') or screen_state(), 'display': self.display,
             'screen_watch': snap.get('display') if isinstance(snap.get('display'), dict) else None,
             'frozen_until': self.state.get('unfreeze_at'), 'last_error': self.last_error,
             'capabilities': self.capabilities() if api_ok else {},
@@ -795,20 +798,73 @@ class Agent:
         return self.body(self.local('notify_token_delete', {'id': p['id']}))
 
     def do_screen(self, p):
-        """Switch the screen off or on: the X display's power saving (DPMS stops the picture, TVs go to standby) and,
-        where the device has HDMI-CEC (/dev/cec*, cec-ctl), the TV itself."""
+        """Switch the screen off or on: the TV over HDMI-CEC where the device and the TV have it (/dev/cec*, cec-ctl)
+        and the HDMI picture (the X display's power saving, DPMS). Off: CEC first (the TV hears the device only while
+        there is a picture), then the picture; on: the other way round.
+
+        CARACAL 2026.11.29 and newer does it in its player, which shows nothing while the screen is off (a video or a
+        camera woke the screen up again) and switches the picture off again when something turned it on; the agent
+        then only adds HDMI-CEC where the player cannot reach it (Docker) and waits for what the player reports.
+        Returns {screen, picture, cec: ok | none | no_tv | no_answer | failed, tv}."""
         state = p.get('state')
         if state not in ('on', 'off'):
             raise RuntimeError('state must be on or off')
+        on = state == 'on'
+        if self.capabilities().get('player_screen'):
+            host = runtime() == 'docker'   # the containers have no /dev/cec: the TV from here
+            cec = cec_power(False) if host and not on else None
+            since = time.time()
+            self.local('player_screen', json={'state': state})
+            report = self.screen_report(state, since)
+            if host and on:
+                cec = cec_power(True)
+            if report:
+                out = {'screen': state, **{k: report.get(k) for k in ('picture', 'cec', 'tv')}}
+                if cec:
+                    out.update(cec=cec['cec'], tv=cec.get('tv'))
+                return out
+            # the player does not run now (it switches the screen when it starts): the picture from here
+            log('the player did not report the screen; switching the picture from the agent')
+            if cec is None and not host:
+                cec = cec_power(on)
+            try:
+                picture = self.dpms(on) if X_SOCKET.exists() else None
+            except RuntimeError as e:
+                log(e)
+                picture = None
+            return {'screen': state, 'picture': picture, 'player': False, **(cec or {'cec': 'none'})}
+        # older CARACAL: the agent alone
         if not X_SOCKET.exists():
             raise RuntimeError('The X display is not running')
-        steps = [('+dpms',), ('dpms', 'force', 'on'), ('-dpms',), ('s', 'off'), ('s', 'noblank')] if state == 'on' \
+        cec = cec_power(False) if not on else None
+        picture = self.dpms(on)
+        if on:
+            time.sleep(1)
+            cec = cec_power(True)
+        return {'screen': picture or state, 'picture': picture, **cec}
+
+    @staticmethod
+    def dpms(on):
+        steps = [('+dpms',), ('dpms', 'force', 'on'), ('-dpms',), ('s', 'off'), ('s', 'noblank')] if on \
             else [('+dpms',), ('dpms', '0', '0', '0'), ('dpms', 'force', 'off')]
         for args in steps:
             code, out = xset(*args)
             if code:
                 raise RuntimeError(f'xset {" ".join(args)} failed: {out[-300:]}')
-        return {'screen': screen_state() or state, 'cec': cec_power(state == 'on')}
+        return screen_state()
+
+    def screen_report(self, state, since, wait=20):
+        """What the player reports after switching the screen (it asks for commands every second)."""
+        end = time.time() + wait
+        while time.time() < end:
+            time.sleep(1)
+            try:
+                r = (self.snapshot().get('player') or {}).get('screen')
+            except LocalApiError:
+                continue
+            if isinstance(r, dict) and r.get('state') == state and float(r.get('at') or 0) >= since - 1:
+                return r
+        return None
 
     def check_display(self):
         """Display watch (once a minute): restart the X display when it stopped answering."""
@@ -853,7 +909,9 @@ class Agent:
         return self.body(self.local('camera_preview', json=p, timeout=40))
 
     def do_player_settings(self, p):
-        return self.body(self.local('player_settings', json={k: p[k] for k in ('web_dark',) if k in p}))
+        # web_dark (CARACAL 2026.10.12), layout: the zones next to the playlist (CARACAL 2026.10.25; agents before
+        # 4.20 left it out, so a side panel or a bar chosen in Fleet never reached the screen)
+        return self.body(self.local('player_settings', json={k: p[k] for k in ('web_dark', 'layout') if k in p}))
 
     def do_overlay_settings(self, p):
         return self.body(self.local('overlay', json={k: p[k] for k in ('enabled', 'size') if k in p}))
@@ -1526,18 +1584,44 @@ def screen_state():
     return 'off' if re.search(r'Monitor is (Off|in Standby|in Suspend)', out) else 'on'
 
 
-def cec_power(on):
-    """Switch a TV connected over HDMI-CEC on or to standby; False when the device has no CEC."""
-    dev = next(iter(sorted(Path('/dev').glob('cec[0-9]*'))), None)
-    if not dev or not shutil.which('cec-ctl'):
-        return False
+def cec_ctl(dev, *args):
     try:
-        subprocess.run(['cec-ctl', '-d', str(dev), '--playback'], capture_output=True, timeout=15)
-        r = subprocess.run(['cec-ctl', '-d', str(dev), '--to', '0', '--image-view-on' if on else '--standby'],
-                           capture_output=True, timeout=15)
-        return r.returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+        r = subprocess.run(['cec-ctl', '-d', str(dev), *args], capture_output=True, text=True, timeout=8)
+        return r.returncode, r.stdout + r.stderr
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, str(e)
+
+
+def cec_power(on):
+    """Switch a TV connected over HDMI-CEC on (and to this input) or to standby.
+    {'cec': 'ok' | 'none' (no CEC here) | 'no_tv' (no TV that speaks CEC on the HDMI ports) | 'no_answer' | 'failed',
+     'tv': the power the TV reports}"""
+    devs = sorted(Path('/dev').glob('cec[0-9]*'))
+    if not devs or not shutil.which('cec-ctl'):
+        return {'cec': 'none'}
+    dev = pa = None
+    for d in devs:   # the HDMI port with the TV: its adapter gets a physical address from the TV (f.f.f.f without one)
+        _, out = cec_ctl(d, '--playback', '--osd-name', 'CARACAL')
+        m = re.search(r'Physical Address\s*:\s*([0-9a-f]\.[0-9a-f]\.[0-9a-f]\.[0-9a-f])', out)
+        if m and m.group(1) != 'f.f.f.f':
+            dev, pa = d, m.group(1)
+            break
+    if not dev:
+        return {'cec': 'no_tv'}
+    if on:
+        code, out = cec_ctl(dev, '--to', '0', '--image-view-on')
+        cec_ctl(dev, '--to', '15', '--active-source', 'phys-addr=' + pa)   # the TV switches to this input
+    else:
+        code, out = cec_ctl(dev, '--to', '0', '--standby')
+    if re.search(r'nack|not acknowledged|max retries', out, re.I):
+        return {'cec': 'no_answer'}
+    if code:
+        log('HDMI-CEC failed:', out[-300:])
+        return {'cec': 'failed'}
+    time.sleep(1)
+    _, out = cec_ctl(dev, '--to', '0', '--give-device-power-status')
+    m = re.search(r'pwr-state:\s*([a-z][a-z -]*?)\s*\(', out)
+    return {'cec': 'ok', 'tv': m.group(1) if m else None}
 
 
 def restart_display():
