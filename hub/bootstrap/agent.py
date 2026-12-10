@@ -811,6 +811,16 @@ class Agent:
             raise RuntimeError('state must be on or off')
         on = state == 'on'
         if self.capabilities().get('player_screen'):
+            if not on:
+                # someone casts their own screen (CARACAL with casting): the player switches off after the cast;
+                # the TV must not go dark under it from here
+                try:
+                    cast = self.snapshot().get('cast')
+                except LocalApiError:
+                    cast = None
+                if isinstance(cast, dict):
+                    self.local('player_screen', json={'state': state})
+                    return {'screen': state, 'cast': cast.get('who') or ''}
             host = runtime() == 'docker'   # the containers have no /dev/cec: the TV from here
             cec = cec_power(False) if host and not on else None
             since = time.time()

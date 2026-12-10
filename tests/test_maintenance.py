@@ -288,3 +288,10 @@ def test_agent_screen_through_the_player(monkeypatch):
     # a classic installation: the player itself speaks CEC, the agent leaves it alone
     mod.runtime = lambda: 'host'
     assert agent.do_screen({'state': 'off'})['cec'] == 'none' and sent == [False, True]
+    # someone casts to the screen: the node switches off after the cast, the agent leaves the TV and the picture alone
+    mod.runtime = lambda: 'docker'
+    casting = {'who': 'Michal', 'source': 'moonlight'}
+    real = agent.snapshot
+    agent.snapshot = lambda: {**real(), 'cast': casting}
+    agent.dpms = lambda on: sent.append('dpms')
+    assert agent.do_screen({'state': 'off'}) == {'screen': 'off', 'cast': 'Michal'} and wish['state'] == 'off' and sent == [False, True]

@@ -1413,6 +1413,7 @@ async function diagnosticsDialog(id) {
 // Commands whose result a dialog shows: trying a watcher or a Grafana tag, the notification log.
 // what the device could do with the screen: HDMI-CEC to the TV and the HDMI picture (agent 4.20 tells it all)
 function screenResultText(r, state) {
+  if (r.cast != null) return t('screenResult_cast', { who: esc(r.cast || '—') });
   const cec = r.cec === true ? 'ok' : r.cec === false ? 'none' : r.cec === 'no_answer' ? 'no_tv' : r.cec || 'none';
   return t('screenResult_' + cec + (cec === 'ok' || cec === 'none' ? '_' + state : ''));
 }
@@ -5104,7 +5105,7 @@ Object.assign(ACTIONS_UI, {
     if (state === 'off' && !await confirmBox(t('confirmScreenOff', { name: esc(dev(ids[0])?.name || ids[0]) }), false, t('screenSwitchOff'))) return;
     toast(t(state === 'off' ? 'screenGoingOff' : 'screenGoingOn'));
     const r = await commandResult(ids[0], 'screen', payload, 60000);
-    toast(screenResultText(r, state), r.cec === 'ok' || (state === 'on' && r.cec === 'none') ? 'ok' : 'warn');
+    toast(screenResultText(r, state), r.cec === 'ok' || r.cast != null || (state === 'on' && r.cec === 'none') ? 'ok' : 'warn');
     burst();
   },
   async schedDelete(b) {
