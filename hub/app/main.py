@@ -819,6 +819,7 @@ PROFILE_TYPES = ('form', 'http')
 NOTIFY_LEVELS = ('info', 'success', 'warning', 'critical')
 NOTIFY_POSITIONS = ('top-right', 'top-left', 'top', 'bottom-right', 'bottom-left', 'bottom', 'center')
 NOTIFY_SOUNDS = ('off', 'critical', 'warning', 'all')
+NOTIFY_CAST = ('critical', 'none', 'all')   # which notifications come on the screen during a cast (CARACAL 2026.12.14+)
 NOTIFY_LIMITS = {'duration': (3, 120), 'max_queue': (1, 200), 'scale': (50, 300), 'volume': (0, 100),
                  'history_max': (50, 5000), 'history_days': (1, 90)}
 # 'template': the credentials only go into the request where it says {{username}} / {{secret}} (body or a header)
@@ -1009,7 +1010,7 @@ def validate_notify_settings(d):
     out = {}
     if 'enabled' in d:
         out['enabled'] = flag(d['enabled'])
-    for key, choices in (('position', NOTIFY_POSITIONS), ('sound', NOTIFY_SOUNDS)):
+    for key, choices in (('position', NOTIFY_POSITIONS), ('sound', NOTIFY_SOUNDS), ('cast', NOTIFY_CAST)):
         if key in d:
             if d[key] not in choices:
                 raise HTTPException(400, 'invalid_value')

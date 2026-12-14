@@ -396,7 +396,7 @@ I18N.de = {
     notifySoundDevice: 'Tonausgabe (ALSA)', notifySoundDeviceHint: 'Leer = Standardausgabe. HDMI am Raspberry Pi: hdmi:CARD=vc4hdmi0,DEV=0 (aplay -L listet die Namen).',
     notifyPos_top_right: 'Oben rechts', notifyPos_top: 'Oben mittig', notifyPos_top_left: 'Oben links', notifyPos_bottom_right: 'Unten rechts',
     notifyPos_bottom: 'Unten mittig', notifyPos_bottom_left: 'Unten links', notifyPos_center: 'Mitte',
-    notifySound_off: 'Nur wenn eine Mitteilung es verlangt', notifySound_critical: 'Nur kritische', notifySound_warning: 'Warnungen und kritische', notifySound_all: 'Alle Mitteilungen',
+    notifyCast: 'Während einer Übertragung zeigen', notifyCast_critical: 'Nur kritische', notifyCast_none: 'Keine', notifyCast_all: 'Alle', notifyCastHint: 'Wenn jemand seinen eigenen Bildschirm auf den Fernseher überträgt. Die anderen Mitteilungen warten in der Warteschlange. Ältere CARACAL-Versionen (vor 2026.12.14) überspringen es.', notifySound_off: 'Nur wenn eine Mitteilung es verlangt', notifySound_critical: 'Nur kritische', notifySound_warning: 'Warnungen und kritische', notifySound_all: 'Alle Mitteilungen',
     notifyLevel: 'Stufe', notifyLevel_info: 'Info', notifyLevel_success: 'OK', notifyLevel_warning: 'Warnung', notifyLevel_critical: 'Kritisch',
     notifyTitle: 'Titel', notifyMessage: 'Nachricht', notifyDurationDefault: 'laut Einstellungen', notifyToSelected: 'Die Mitteilung wird auf den {n} ausgewählten Bildschirmen gezeigt.',
     notifySoundBySettings: 'Laut Einstellungen', notifySoundPlay: 'Abspielen', notifySoundSilent: 'Stumm',

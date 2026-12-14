@@ -288,9 +288,9 @@ def test_notifications_from_fleet(env):
     env['agent'].heartbeat()
     assert device(env)['notifications']['waiting'] >= 1
 
-    run(env, 'notify_settings', {'position': 'bottom-left', 'sound': 'critical', 'volume': 40, 'history_max': 100})
+    run(env, 'notify_settings', {'position': 'bottom-left', 'sound': 'critical', 'volume': 40, 'history_max': 100, 'cast': 'none'})
     s = env['mod']._ntf_settings()
-    assert (s['position'], s['sound'], s['volume'], s['history_max'], s['duration']) == ('bottom-left', 'critical', 40, 100, 8)
+    assert (s['position'], s['sound'], s['volume'], s['history_max'], s['duration'], s['cast']) == ('bottom-left', 'critical', 40, 100, 8, 'none')
     assert device(env)['notifications']['settings']['position'] == 'bottom-left'
     audit = env['mod'].rows("SELECT * FROM notify_audit WHERE action='Nastavení změněno' ORDER BY id DESC LIMIT 1")[0]
     assert audit['actor'] == 'CARACAL Fleet' and 'bottom-left' in audit['detail']
@@ -303,13 +303,14 @@ def test_notifications_from_fleet(env):
     bad = [('notify', {'level': 'info'}, 'notification_text_required'),
            ('notify', {'title': 'x', 'level': 'loud'}, 'invalid_value'),
            ('notify_settings', {'position': 'left'}, 'invalid_value'),
+           ('notify_settings', {'cast': 'some'}, 'invalid_value'),
            ('notify_settings', {'volume': 101}, 'invalid_value'),
            ('notify_settings', {'sound_device': 'hw;reboot'}, 'invalid_value'),
            ('notify_settings', {}, 'nothing_to_change')]
     for action, payload, code in bad:
         r = requests.post(url, headers=env['h'], json={'action': action, 'payload': payload})
         assert r.json().get('detail') == code, (action, r.text)
-    run(env, 'notify_settings', {'position': 'top-right', 'sound': 'off', 'volume': 70, 'history_max': 500})
+    run(env, 'notify_settings', {'position': 'top-right', 'sound': 'off', 'volume': 70, 'history_max': 500, 'cast': 'critical'})
 
 
 def test_notification_look_from_fleet(env):

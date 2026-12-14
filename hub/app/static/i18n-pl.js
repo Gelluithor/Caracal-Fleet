@@ -396,7 +396,7 @@ I18N.pl = {
     notifySoundDevice: 'Wyjście dźwięku (ALSA)', notifySoundDeviceHint: 'Puste = domyślne wyjście. HDMI na Raspberry Pi: hdmi:CARD=vc4hdmi0,DEV=0 (aplay -L pokazuje nazwy).',
     notifyPos_top_right: 'Prawy górny róg', notifyPos_top: 'Na górze pośrodku', notifyPos_top_left: 'Lewy górny róg', notifyPos_bottom_right: 'Prawy dolny róg',
     notifyPos_bottom: 'Na dole pośrodku', notifyPos_bottom_left: 'Lewy dolny róg', notifyPos_center: 'Środek',
-    notifySound_off: 'Tylko gdy powiadomienie o to prosi', notifySound_critical: 'Tylko krytyczne', notifySound_warning: 'Ostrzeżenia i krytyczne', notifySound_all: 'Wszystkie powiadomienia',
+    notifyCast: 'Podczas przesyłania pokazuj', notifyCast_critical: 'Tylko krytyczne', notifyCast_none: 'Żadne', notifyCast_all: 'Wszystkie', notifyCastHint: 'Gdy ktoś przesyła na telewizor obraz swojego ekranu. Pozostałe powiadomienia czekają w kolejce. Starszy CARACAL (przed 2026.12.14) to pomija.', notifySound_off: 'Tylko gdy powiadomienie o to prosi', notifySound_critical: 'Tylko krytyczne', notifySound_warning: 'Ostrzeżenia i krytyczne', notifySound_all: 'Wszystkie powiadomienia',
     notifyLevel: 'Poziom', notifyLevel_info: 'Informacja', notifyLevel_success: 'OK', notifyLevel_warning: 'Ostrzeżenie', notifyLevel_critical: 'Krytyczny',
     notifyTitle: 'Tytuł', notifyMessage: 'Wiadomość', notifyDurationDefault: 'według ustawień', notifyToSelected: 'Powiadomienie pojawi się na {n} wybranych ekranach.',
     notifySoundBySettings: 'Według ustawień', notifySoundPlay: 'Odtwórz', notifySoundSilent: 'Cisza',

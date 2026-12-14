@@ -1746,6 +1746,7 @@ function notifySupport(d) {
 const NOTIFY_LEVELS = ['info', 'success', 'warning', 'critical'];
 const NOTIFY_POSITIONS = ['top-right', 'top', 'top-left', 'bottom-right', 'bottom', 'bottom-left', 'center'];
 const NOTIFY_SOUNDS = ['off', 'critical', 'warning', 'all'];
+const NOTIFY_CAST = ['critical', 'none', 'all'];
 const LEVEL_TAG = { info: 'info', success: 'ok', warning: 'frozen', critical: 'critical' };
 const NOTIFY_DEFAULTS = { enabled: true, position: 'top-right', duration: 8, scale: 100, max_queue: 20, sound: 'off', volume: 70, sound_device: '', history_max: 500, history_days: 7 };
 const hostOf = url => { try { return new URL(url).host; } catch { return url || ''; } };
@@ -1774,6 +1775,7 @@ function renderNotifications(d) {
         <dt>${t('notifyDuration')}</dt><dd>${esc(s.duration)} s</dd><dt>${t('notifySize')}</dt><dd>${esc(s.scale)} %</dd>
         <dt>${t('notifyMaxQueue')}</dt><dd>${esc(s.max_queue)}</dd>
         <dt>${t('notifySound')}</dt><dd>${t('notifySound_' + s.sound)}${s.sound !== 'off' ? ` · ${esc(s.volume)} %` : ''}</dd>
+        ${s.cast ? `<dt>${t('notifyCast')}</dt><dd>${t('notifyCast_' + s.cast)}</dd>` : ''}
         <dt>${t('notifyHistory')}</dt><dd>${t('notifyHistoryValue', { n: s.history_max, days: s.history_days })}</dd>
         <dt>${t('notifySounds')}</dt><dd>${NOTIFY_LEVELS.map(l => n.sounds && n.sounds[l] ? `<span class="tag info" title="${esc(n.sounds[l].name)}">${t('notifyLevel_' + l)}: ${esc(n.sounds[l].name)}</span>` : '').join(' ') || t('notifySoundsDefault')}
           ${edit && (d.capabilities || {}).notify_sound ? `<button class="btn sm ghost" data-do="notifySound" data-id="${esc(d.id)}">${icon('upload')}${t('notifySoundUpload')}</button>` : ''}</dd></dl></section></div>
@@ -1946,8 +1948,12 @@ function styleDialog(ids, settings, one = null) {
   dlg.classList.add('xwide');
 }
 
+// which notifications come on the screen while someone casts their own screen (CARACAL 2026.12.14+)
+const castPick = sel => `<label>${t('notifyCast')}<select name="cast">${choice(NOTIFY_CAST, sel || 'critical', 'notifyCast_')}</select><small class="muted">${t('notifyCastHint')}</small></label>`;
+
 function notifySettingsDialog(ids, current) {
   const s = { ...NOTIFY_DEFAULTS, ...(current || {}) };
+  const cast = ids.length > 1 || !!(current && current.cast);   // one device: only a node that knows it
   const numIn = (name, min, max, step = 1) => `<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${esc(s[name])}" required>`;
   modal({
     title: t('notifySettings'), wide: true,
@@ -1958,9 +1964,10 @@ function notifySettingsDialog(ids, current) {
       <div class="row2"><label>${t('notifySize')}${numIn('scale', 50, 300, 10)}</label><label>${t('notifyMaxQueue')}${numIn('max_queue', 1, 200)}</label></div>
       <div class="row2"><label>${t('notifySound')}<select name="sound">${choice(NOTIFY_SOUNDS, s.sound, 'notifySound_')}</select></label><label>${t('notifyVolume')}${numIn('volume', 0, 100, 10)}</label></div>
       <label>${t('notifySoundDevice')}<input name="sound_device" value="${esc(s.sound_device)}" pattern="[A-Za-z0-9:=,._\\-]*" placeholder="hdmi:CARD=vc4hdmi0,DEV=0"><small class="muted">${t('notifySoundDeviceHint')}</small></label>
+      ${cast ? castPick(s.cast) : ''}
       <div class="row2"><label>${t('notifyHistoryMax')}${numIn('history_max', 50, 5000, 50)}</label><label>${t('notifyHistoryDays')}${numIn('history_days', 1, 90)}</label></div></div>`,
     onSubmit: data => {
-      const payload = { enabled: !!data.enabled, position: data.position, sound: data.sound, sound_device: data.sound_device.trim() };
+      const payload = { enabled: !!data.enabled, position: data.position, sound: data.sound, sound_device: data.sound_device.trim(), ...(cast ? { cast: data.cast } : {}) };
       for (const k of ['duration', 'scale', 'max_queue', 'volume', 'history_max', 'history_days']) payload[k] = Number(data[k]);
       return ids.length === 1 ? sendCommand(ids[0], 'notify_settings', payload) : sendBulk(ids, 'notify_settings', payload);
     },
@@ -3670,9 +3677,10 @@ function templateNotifyDialog(p) {
       <label>${t('notifyDuration')}${numIn('duration', 3, 120)}</label></div>
       <div class="row2"><label>${t('notifySize')}${numIn('scale', 50, 300, 10)}</label><label>${t('notifyMaxQueue')}${numIn('max_queue', 1, 200)}</label></div>
       <div class="row2"><label>${t('notifySound')}<select name="sound">${choice(NOTIFY_SOUNDS, s.sound, 'notifySound_')}</select></label><label>${t('notifyVolume')}${numIn('volume', 0, 100, 10)}</label></div>
+      ${castPick(s.cast)}
       <div class="row2"><label>${t('notifyHistoryMax')}${numIn('history_max', 50, 5000, 50)}</label><label>${t('notifyHistoryDays')}${numIn('history_days', 1, 90)}</label></div></div>`,
     onSubmit: data => {
-      const notify = { ...(p.notify || {}), enabled: !!data.enabled, position: data.position, sound: data.sound };
+      const notify = { ...(p.notify || {}), enabled: !!data.enabled, position: data.position, sound: data.sound, cast: data.cast };
       for (const k of ['duration', 'scale', 'max_queue', 'volume', 'history_max', 'history_days']) notify[k] = Number(data[k]);
       return tplSave({ notify });
     },

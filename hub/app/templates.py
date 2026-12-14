@@ -24,7 +24,7 @@ from .devices import build, notifications_of, overlay_of, player_settings_of
 
 router = APIRouter()
 NOTIFY_KEYS = ('enabled', 'position', 'duration', 'scale', 'max_queue', 'sound', 'volume', 'history_max',
-               'history_days', 'style')
+               'history_days', 'style', 'cast')
 PLAYLIST_MODES = ('append', 'replace')
 
 

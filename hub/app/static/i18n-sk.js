@@ -396,7 +396,7 @@ I18N.sk = {
     notifySoundDevice: 'Zvukový výstup (ALSA)', notifySoundDeviceHint: 'Prázdne = predvolený výstup. HDMI na Raspberry Pi: hdmi:CARD=vc4hdmi0,DEV=0 (aplay -L vypíše názvy).',
     notifyPos_top_right: 'Vpravo hore', notifyPos_top: 'Hore v strede', notifyPos_top_left: 'Vľavo hore', notifyPos_bottom_right: 'Vpravo dole',
     notifyPos_bottom: 'Dole v strede', notifyPos_bottom_left: 'Vľavo dole', notifyPos_center: 'Stred',
-    notifySound_off: 'Len keď si to oznámenie vyžiada', notifySound_critical: 'Len kritické', notifySound_warning: 'Varovania a kritické', notifySound_all: 'Všetky oznámenia',
+    notifyCast: 'Počas premietania zobrazovať', notifyCast_critical: 'Len kritické', notifyCast_none: 'Žiadne', notifyCast_all: 'Všetky', notifyCastHint: 'Keď niekto na obrazovku premieta svoju obrazovku. Ostatné oznámenia počkajú vo fronte. Starší CARACAL (pred 2026.12.14) to preskočí.', notifySound_off: 'Len keď si to oznámenie vyžiada', notifySound_critical: 'Len kritické', notifySound_warning: 'Varovania a kritické', notifySound_all: 'Všetky oznámenia',
     notifyLevel: 'Úroveň', notifyLevel_info: 'Informácia', notifyLevel_success: 'OK', notifyLevel_warning: 'Varovanie', notifyLevel_critical: 'Kritické',
     notifyTitle: 'Nadpis', notifyMessage: 'Správa', notifyDurationDefault: 'podľa nastavení', notifyToSelected: 'Oznámenie sa zobrazí na {n} vybraných obrazovkách.',
     notifySoundBySettings: 'Podľa nastavení', notifySoundPlay: 'Prehrať', notifySoundSilent: 'Ticho',
