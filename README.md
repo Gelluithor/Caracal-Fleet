@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://gelluithor.github.io/fleet/">Website</a> ·
+  <a href="https://gelluithor.dev/fleet/">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#adding-screens">Adding screens</a> ·
   <a href="#permissions-and-roles">Permissions</a> ·
@@ -471,3 +471,11 @@ python dev/demo.py                # http://127.0.0.1:8090, admin / admin-passwor
 Releases: raise `HUB_VERSION` in `hub/app/core.py` and push the tag `v<version>`. GitHub Actions runs the tests and
 publishes `ghcr.io/<owner>/caracal-fleet:<version>` and `:latest` for amd64 and arm64; pushes to `main` publish
 `:edge`.
+
+## Support
+
+CARACAL Fleet is free. If it is useful to you, you can support its development with Bitcoin:
+
+```text
+bc1qz9mavyjmezm4ea58qvsqgsz64d0f86x980cx2x
+```
