@@ -15,6 +15,7 @@
   <a href="https://github.com/users/Gelluithor/packages/container/package/caracal-fleet"><img src="https://img.shields.io/badge/docker-ghcr.io%2Fgelluithor%2Fcaracal--fleet-2496ed?logo=docker&logoColor=white" alt="Docker image"></a>
   <img src="https://img.shields.io/badge/amd64%20%C2%B7%20arm64-supported-555" alt="amd64 and arm64">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Gelluithor/Caracal-Fleet?color=555" alt="License"></a>
+  <a href="#support"><img src="https://img.shields.io/badge/support-Bitcoin-f7931a?logo=bitcoin&logoColor=white" alt="Support with Bitcoin"></a>
 </p>
 
 <p align="center">
@@ -474,7 +475,7 @@ publishes `ghcr.io/<owner>/caracal-fleet:<version>` and `:latest` for amd64 and 
 
 ## Support
 
-CARACAL Fleet is free. If it is useful to you, you can support its development with Bitcoin:
+<img src="https://gelluithor.dev/assets/bitcoin.svg" alt="" width="20" height="20" align="top"> CARACAL Fleet is free. If it is useful to you, you can support its development with Bitcoin:
 
 ```text
 bc1qz9mavyjmezm4ea58qvsqgsz64d0f86x980cx2x
