@@ -31,6 +31,8 @@ def load_node():
     os.environ['CARACAL_FLEET_KEY_FILE'] = str(data / 'fleet-key')
     spec = importlib.util.spec_from_file_location('caracal_node_main', NODE_REPO / 'app' / 'main.py')
     mod = importlib.util.module_from_spec(spec)
+    import app as hub_package   # the node's package is called app as well: its modules are found after those of the hub
+    hub_package.__path__.append(str(NODE_REPO / 'app'))
     sys.dont_write_bytecode = True   # do not leave __pycache__ in the node repository
     try:
         spec.loader.exec_module(mod)
@@ -631,7 +633,7 @@ def test_notification_queue_history_and_audit_from_fleet(env):
 
     log = json.loads(run(env, 'notify_log')['result'])
     assert {'První', 'Druhé'} <= {x['title'] for x in log['history']} and log['history_count'] >= 2
-    assert any(x['action'] == 'Oznámení odebráno z fronty' and x['actor'] == 'CARACAL Fleet' for x in log['audit'])
+    assert any(x['action'] == 'Notification removed from the queue' and x['actor'] == 'CARACAL Fleet' for x in log['audit'])
     run(env, 'notify_history_clear')
     assert node.rows('SELECT COUNT(*) AS n FROM notifications WHERE done>0')[0]['n'] == 0
     run(env, 'notify_audit_clear')
@@ -932,3 +934,12 @@ def test_camera_preview_from_fleet(env, tmp_path, monkeypatch):
     row = run(env, 'camera_preview', {'url': 'rtsp://10.0.0.5/live', 'username': 'admin', 'password': 'cam-secret-9'})
     assert 'cam-secret-9' not in row['payload_json']
     assert base64.b64decode(json.loads(row['result'])['image']).startswith(b'\xff\xd8')
+
+
+def test_reading_aloud_and_quiet_hours(env):
+    """CARACAL 5.0: Fleet sets which notifications are read aloud and the quiet hours; the node reports them back."""
+    want = {'speech': 'warning', 'speech_lang': 'cs', 'speech_voice': 'basic', 'quiet_from': '22:00', 'quiet_to': '06:00', 'quiet_tz': 'Europe/Prague'}
+    assert run(env, 'notify_settings', want)['state'] == 'completed'
+    beat(env)
+    d = requests.get(f"{env['hub']}/api/devices/{env['id']}", headers=env['h']).json()
+    assert {k: d['notifications']['settings'].get(k) for k in want} == want

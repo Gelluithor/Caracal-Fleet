@@ -170,8 +170,8 @@ the node, and camera passwords are never shown and leave the command history onc
   Dropbox…) or a mounted folder, checked there, the oldest removed; optionally encrypted with a passphrase
   (AES-256-GCM); a backup can be restored straight from a destination, also on a new server
 - **Administration:** users, roles and user groups; command history, audit log,
-  Czech, Slovak, English, German and Polish UI, simple and pro mode remembered per user, a getting-started guide, custom logo, full backup and restore for server migrations, daily backups on the hub;
-  one-time passwords (the user sets their own at the first sign-in), two-factor sign-in (TOTP with recovery codes) and single sign-on through OpenID Connect (Microsoft Entra ID,
+  English (default), Czech, Slovak, German and Polish UI, simple and pro mode remembered per user, a getting-started guide, custom logo, full backup and restore for server migrations, daily backups on the hub;
+  one-time passwords (the user sets their own at the first sign-in), two-factor sign-in (TOTP with recovery codes), passkeys (Bitwarden, a phone, a YubiKey; over HTTPS) and single sign-on through OpenID Connect (Microsoft Entra ID,
   Google, Keycloak, Authentik…)
 
 ## Assistant
@@ -187,7 +187,13 @@ problems), never passwords or tokens. Choose where it runs in *Settings → Assi
 | **Local language model** | nowhere: a small model on this server (Ollama, `gemma3:1b` by default) rephrases the notes | about 0.8 GB of disk and 1.3 GB of memory while it answers, freed after 5 idle minutes |
 | **Claude** (Anthropic, `claude-opus-5-5` by default) | Anthropic | paid per question |
 | **OpenAI** | OpenAI | paid per question |
+| **Mistral AI** (`mistral-small-latest` by default) | Mistral, France | paid per question |
+| **Nebius Token Factory** (open models: Llama, Qwen, DeepSeek…) | Nebius | paid per question |
 | **Your own server** | any OpenAI-compatible server (Ollama, vLLM, LM Studio) on an address you enter | as that server |
+
+For a provider with an API key, *List models* shows what the key can use and *Try it* asks one question before anything is
+saved. The stored key goes only to the provider and the address it was saved for. Models outside this server get the
+whole guide and all checked notes; what comes from the open page is marked as data, not as instructions.
 
 The built-in help knows the common tasks (adding a screen, a device offline or black, the same content on many
 screens, several on one screen, schedules, emergency messages, notifications, updates, users, backups) and understands
@@ -468,6 +474,9 @@ pip install -r hub/requirements.txt -r requirements-dev.txt
 python -m pytest tests            # everything; tests against the real node app run when ../caracal exists
 python dev/demo.py                # http://127.0.0.1:8090, admin / admin-password, 4 mock nodes
 ```
+
+CARACAL and CARACAL Fleet share the numbering since 5.0.0. CARACAL used dates before (2026.12.14 is the last one); Fleet
+sorts every date before every number, which versions of Fleet before 5.0.0 do not know, so update Fleet first.
 
 Releases: raise `HUB_VERSION` in `hub/app/core.py` and push the tag `v<version>`. GitHub Actions runs the tests and
 publishes `ghcr.io/<owner>/caracal-fleet:<version>` and `:latest` for amd64 and arm64; pushes to `main` publish

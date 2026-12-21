@@ -1231,3 +1231,39 @@ nav#nav::-webkit-scrollbar { display: none; }
 .radio-card input:checked + span { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .radio-card input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .note.warn > div > p { margin: 4px 0 8px; }
+
+/* ---------- signing in: the second step and passkeys */
+.login-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px; }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+.passkey-btn { gap: 9px; }
+.code-card { justify-items: center; text-align: center; }
+.code-card > .code-mark { justify-self: center; align-self: center; margin-bottom: 4px; }
+.code-card .btn, .code-card label { width: 100%; }
+.code-card label { text-align: left; }
+.code-mark { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 18px; color: #fff; background: linear-gradient(160deg, #ff9250, var(--brand) 55%, #c9430a);
+  box-shadow: 0 10px 24px -10px var(--brand), inset 0 1px 0 rgb(255 255 255 / .35); }
+.code-mark .ic { width: 30px; height: 30px; }
+.otp { position: relative; margin: 6px 0; }
+.otp input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100% !important; padding: 0; border: 0; background: none; box-shadow: none; opacity: 0; font-size: 16px; cursor: text; }
+.otp span { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.otp span b { width: 8px; height: 2px; border-radius: 2px; background: var(--line-strong); }
+.otp i { display: grid; place-items: center; width: 44px; height: 56px; border-radius: 12px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink);
+  font: 600 25px/1 var(--display); font-style: normal; font-variant-numeric: tabular-nums; transition: box-shadow .15s, transform .25s var(--spring); }
+.otp i.on { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.otp i.at { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px var(--accent-soft); transform: translateY(-1px); }
+.otp i.at:empty::after { content: ""; width: 2px; height: 24px; border-radius: 2px; background: var(--accent); animation: caret 1.1s steps(1) infinite; }
+.otp.busy { opacity: .55; }
+.otp.shake { animation: shake .4s; }
+.code-links { display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+@keyframes caret { 50% { opacity: 0; } }
+@keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+@media (max-width: 420px) { .otp i { width: 38px; height: 50px; } .otp span { gap: 6px; } }
+.recovery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 18px; margin: 0; padding: 14px 16px; border-radius: var(--r); background: var(--panel-2); font: 500 14px/1.5 var(--mono); list-style: none; }
+.passkey-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
+.passkey-list li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--r); background: var(--fill-2); }
+.passkey-list span { flex: 1; display: grid; min-width: 0; }
+.passkey-list small { color: var(--muted); }
+fieldset.set-group { margin: 0; padding: 14px; border: 0; border-radius: var(--r); background: var(--fill-2); display: grid; gap: 12px; }
+fieldset.set-group legend { float: left; padding: 0; font-weight: 600; }
+.assist-try { display: grid; gap: 8px; }
+.assist-try blockquote { margin: 0; padding: 10px 14px; border-radius: var(--r); background: var(--fill-2); white-space: pre-wrap; }

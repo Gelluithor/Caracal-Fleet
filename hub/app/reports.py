@@ -88,7 +88,7 @@ def _hours(sec):
     return f'{sec // 3600} h {sec % 3600 // 60} min' if sec >= 3600 else f'{sec // 60} min'
 
 
-def pdf(d, lang='cs'):
+def pdf(d, lang='en'):
     """The report as PDF (reportlab, the fonts of the report support Czech)."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -150,7 +150,7 @@ def _table(rows, widths, font, bold, line, muted, tx):
 def settings():
     s = cfg().get('reports') or {}
     return {'enabled': bool(s.get('enabled')), 'recipients': [x for x in s.get('recipients') or [] if isinstance(x, str)][:20],
-            'language': s.get('language') if s.get('language') in LANGS else 'cs', 'last': s.get('last') or ''}
+            'language': s.get('language') if s.get('language') in LANGS else 'en', 'last': s.get('last') or ''}
 
 
 @router.get('/api/reports/monthly.pdf')
@@ -181,7 +181,7 @@ async def put_settings(r: Request):
         if isinstance(d.get('recipients'), str) else [x for x in d.get('recipients') or [] if isinstance(x, str) and '@' in x][:20]
     conf = cfg()
     conf['reports'] = {**settings(), 'enabled': bool(d.get('enabled')), 'recipients': recipients,
-                       'language': d.get('language') if d.get('language') in LANGS else 'cs'}
+                       'language': d.get('language') if d.get('language') in LANGS else 'en'}
     save_cfg(conf)
     audit(u, 'reports.settings', '', {'enabled': conf['reports']['enabled'], 'recipients': len(recipients)})
     return settings()

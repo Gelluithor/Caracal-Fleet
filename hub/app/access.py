@@ -111,7 +111,7 @@ async def create_user(r: Request):
     u = current_user(r, 'users')
     d = await _json(r)
     username, password = _text(d.get('username'), 64), str(d.get('password', ''))
-    role, language = d.get('role', 'viewer'), d.get('language', 'cs')
+    role, language = d.get('role', 'viewer'), d.get('language', 'en')
     if not USERNAME_RE.fullmatch(username):
         raise HTTPException(400, 'invalid_username')
     if len(password) < 10:
@@ -182,6 +182,7 @@ def delete_user(uid: int, r: Request):
             raise HTTPException(409, 'last_admin')
         _check_grant(c, u, target['role'], target['scope_json'])
         c.execute('DELETE FROM user_group_members WHERE user_id=?', (uid,))
+        c.execute('DELETE FROM passkeys WHERE user_id=?', (uid,))
         c.execute('DELETE FROM users WHERE id=?', (uid,))
     audit(u, 'user.delete', target['username'])
     return {'ok': True}

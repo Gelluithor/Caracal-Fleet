@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from .core import (audit, cfg, current_user, db, new_batch, queue_command, save_cfg, validate_admin,
-                   version_tuple)
+                   version_key)
 from .devices import build
 
 router = APIRouter()
@@ -60,7 +60,7 @@ def list_tags(image, scheme=None):
 def sort_versions(tags):
     """Real versions newest first; moving tags (latest, edge) at the end."""
     fixed = [t for t in tags if t not in MOVING_TAGS and not t.startswith('sha')]
-    fixed.sort(key=lambda t: (version_tuple(t), t), reverse=True)
+    fixed.sort(key=lambda t: (version_key(t), t), reverse=True)
     return fixed + [t for t in MOVING_TAGS if t in tags]
 
 

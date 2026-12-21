@@ -14,7 +14,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from .core import audit, cfg, current_user, db, new_batch, queue_command, save_cfg
+from .core import audit, cfg, current_user, db, new_batch, queue_command, save_cfg, version_key
 
 router = APIRouter()
 STATES = ('running', 'paused', 'stopped', 'done', 'cancelled')
@@ -186,7 +186,7 @@ def auto_start(c, now=None):
     if not version or c.execute("SELECT 1 FROM rollouts WHERE state IN ('running','paused','stopped')").fetchone():
         return None
     from .devices import build
-    nodes = [r for r in docker_nodes(c) if build(r)['caracal_version'] != version]
+    nodes = [r for r in docker_nodes(c) if version_key(build(r)['caracal_version']) <= version_key(version) and build(r)['caracal_version'] != version]
     if not nodes:
         return None
     pilots = [r['id'] for r in nodes if conf['pilot_group'] and r['device_group'] == conf['pilot_group']] \

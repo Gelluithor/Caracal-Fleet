@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from . import access, approvals, assistant, documents, integrations, reports, tenants, console, images, library, monitor, notify, offsite, plays, playlists, provisioning, proxy, releases, rollout, schedule, sdcard, security, system, takeover, templates, timeline, widgets
+from . import access, approvals, assistant, documents, integrations, reports, tenants, console, images, library, monitor, notify, offsite, passkeys, plays, playlists, provisioning, proxy, releases, rollout, schedule, sdcard, security, system, takeover, templates, timeline, widgets
 from .core import (ACTIONS, AGENT_VERSION, BOOT, DEVICE_PERMISSIONS, FILES, HUB_VERSION, LANGUAGES, ONLINE_TIMEOUT, APP_DIR, require_device,
                    audit, cfg, check_password, cleanup_files, current_user, db, device_auth, hash_password, init,
                    make_session, new_batch, public_user, queue_command, redact, redact_json, scrub_secrets,
@@ -197,6 +197,43 @@ async def login(r: Request):
         with db() as c:
             c.execute('UPDATE users SET password_hash=? WHERE id=?', (u['password_hash'], u['id']))
     audit(u, 'user.login', u['username'])
+    return {'token': make_session(u), 'user': public_user(u)}
+
+
+@app.post('/api/login/passkey/begin')
+def passkey_begin(r: Request):
+    try:
+        return passkeys.begin_login(r.headers.get('host'), security.APP_NAME)
+    except passkeys.PasskeyError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post('/api/login/passkey')
+async def passkey_login(r: Request):
+    """Signing in with a passkey: the password and the second factor at once (see passkeys.py)."""
+    d = await body(r)
+    ip_key = (r.client.host if r.client else '', 'passkey')
+    fails = _recent_failures(ip_key)
+    if len(fails) >= LOGIN_MAX_PER_USER:
+        raise HTTPException(429, 'too_many_attempts')
+
+    def find(credential_id):
+        with db() as c:
+            row = c.execute('SELECT * FROM passkeys WHERE credential_id=?', (credential_id,)).fetchone()
+        return dict(row) if row else None
+    try:
+        key, count = passkeys.finish_login(d.get('key'), d.get('response') if isinstance(d.get('response'), dict) else {}, find)
+    except passkeys.PasskeyError as e:
+        _login_failures[ip_key] = fails + [time.time()]
+        audit(None, 'user.login_failed', '', {'ip': ip_key[0], 'passkey': True})
+        raise HTTPException(401 if str(e) == 'passkey_invalid' else 400, str(e))
+    with db() as c:
+        u = c.execute('SELECT * FROM users WHERE id=? AND enabled=1', (key['user_id'],)).fetchone()
+        if not u:
+            raise HTTPException(401, 'invalid_credentials')
+        c.execute('UPDATE passkeys SET sign_count=?, last_used=? WHERE id=?', (count, time.time(), key['id']))
+    u = dict(u)
+    audit(u, 'user.login', u['username'], {'passkey': key['name']})
     return {'token': make_session(u), 'user': public_user(u)}
 
 
@@ -819,6 +856,7 @@ PROFILE_TYPES = ('form', 'http')
 NOTIFY_LEVELS = ('info', 'success', 'warning', 'critical')
 NOTIFY_POSITIONS = ('top-right', 'top-left', 'top', 'bottom-right', 'bottom-left', 'bottom', 'center')
 NOTIFY_SOUNDS = ('off', 'critical', 'warning', 'all')
+SPEECH_LANGS = ('en', 'cs', 'sk', 'de', 'pl')   # languages in which a node reads notifications aloud (CARACAL 5.0+)
 NOTIFY_CAST = ('critical', 'none', 'all')   # which notifications come on the screen during a cast (CARACAL 2026.12.14+)
 NOTIFY_LIMITS = {'duration': (3, 120), 'max_queue': (1, 200), 'scale': (50, 300), 'volume': (0, 100),
                  'history_max': (50, 5000), 'history_days': (1, 90)}
@@ -991,8 +1029,9 @@ def validate_notification(d):
         raise HTTPException(400, 'invalid_value')
     if d.get('duration') not in (None, ''):
         out['duration'] = bounded(d['duration'], 3, 120)
-    if d.get('sound') not in (None, ''):
-        out['sound'] = flag(d['sound'])
+    for key in ('sound', 'speak'):   # speak: read aloud (CARACAL 5.0, older nodes ignore it)
+        if d.get(key) not in (None, ''):
+            out[key] = flag(d[key])
     if text(d.get('key'), 200):
         out['key'] = text(d.get('key'), 200)
     # the picture of this notification: where (or none) and how big; empty = as the look says (CARACAL 2026.10.10.4)
@@ -1010,7 +1049,8 @@ def validate_notify_settings(d):
     out = {}
     if 'enabled' in d:
         out['enabled'] = flag(d['enabled'])
-    for key, choices in (('position', NOTIFY_POSITIONS), ('sound', NOTIFY_SOUNDS), ('cast', NOTIFY_CAST)):
+    for key, choices in (('position', NOTIFY_POSITIONS), ('sound', NOTIFY_SOUNDS), ('cast', NOTIFY_CAST),
+                         ('speech', NOTIFY_SOUNDS), ('speech_lang', SPEECH_LANGS), ('speech_voice', ('basic', 'natural'))):
         if key in d:
             if d[key] not in choices:
                 raise HTTPException(400, 'invalid_value')
@@ -1018,6 +1058,12 @@ def validate_notify_settings(d):
     for key, (lo, hi) in NOTIFY_LIMITS.items():
         if d.get(key) not in (None, ''):
             out[key] = bounded(d[key], lo, hi)
+    if 'quiet_from' in d or 'quiet_to' in d:   # quiet hours (CARACAL 5.0): both or none, with the time zone they are in
+        out.update(quiet_from=text(d.get('quiet_from'), 5), quiet_to=text(d.get('quiet_to'), 5), quiet_tz=text(d.get('quiet_tz'), 60))
+        if bool(out['quiet_from']) != bool(out['quiet_to']) or any(
+                v and not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', v) for v in (out['quiet_from'], out['quiet_to'])) \
+                or not re.fullmatch(r'[A-Za-z0-9_+/-]*', out['quiet_tz']):
+            raise HTTPException(400, 'invalid_value')
     if 'sound_device' in d:
         out['sound_device'] = text(d['sound_device'], 100)
         if not re.fullmatch(r'[A-Za-z0-9:=,._-]*', out['sound_device']):

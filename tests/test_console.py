@@ -180,3 +180,18 @@ def test_console_unreachable_host(client, admin_headers, device_id):
 def test_terminal_assets_are_served(client):
     for name in ('xterm.js', 'addon-fit.js', 'xterm.css'):
         assert client.get(f'/static/vendor/xterm/{name}').status_code == 200
+
+
+def test_console_only_to_the_device(client, admin_headers, device_id):
+    """A user with the console of some devices cannot use the server to reach other computers of the network."""
+    h = admin_headers
+    client.post('/api/roles', headers=h, json={'key': 'tech', 'name': 'Tech', 'permissions': ['view', 'console']})
+    roles = {r['name']: r['key'] for r in client.get('/api/roles', headers=h).json()['roles']} if isinstance(client.get('/api/roles', headers=h).json(), dict) \
+        else {r['name']: r['key'] for r in client.get('/api/roles', headers=h).json()}
+    r = client.post('/api/users', headers=h, json={'username': 'tech1', 'password': 'tech-password-1', 'role': roles['Tech'], 'scope': {'devices': [device_id]}})
+    assert r.status_code == 200, r.text
+    tok = client.post('/api/login', json={'username': 'tech1', 'password': 'tech-password-1'}).json()['token']
+    tok = client.patch('/api/me', headers={'Authorization': 'Bearer ' + tok}, json={'current_password': 'tech-password-1', 'new_password': 'tech-password-2'}).json()['token'] or tok
+    with client.websocket_connect(f'/api/devices/{device_id}/console') as ws:
+        ws.send_json({'token': tok, 'username': 'root', 'password': 'x', 'host': '10.99.99.99'})
+        assert ws.receive_json()['code'] == 'forbidden'

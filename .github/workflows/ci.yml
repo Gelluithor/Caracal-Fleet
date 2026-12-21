@@ -90,8 +90,8 @@ jobs:
             | xargs -r -I{} gh api {} --jq .message)
           if [ -n "$NOTES" ]; then
             printf '%s\n\nDocker image: `%s:%s` (also `:latest`)\n' "$NOTES" "$IMAGE" "$V" > notes.md
-            gh release create "$TAG" --verify-tag --title "$TITLE $V" --notes-file notes.md
+            gh release create "$TAG" --verify-tag --title "$TITLE $V" --notes-file notes.md --latest
             exit 0
           fi
-          gh release create "$TAG" --verify-tag --title "CARACAL Fleet $V" --generate-notes \
+          gh release create "$TAG" --verify-tag --title "CARACAL Fleet $V" --generate-notes --latest \
             --notes "Docker image: \`$IMAGE:$V\` (also \`:latest\`)"

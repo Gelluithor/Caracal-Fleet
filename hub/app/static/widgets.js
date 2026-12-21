@@ -2,7 +2,7 @@
 // address (?type=clock&title=...). The same file is in CARACAL Fleet for its preview. Feeds from other sites are
 // read through the node (/api/widgets/feed); in the preview of Fleet the page asks the window around it.
 const Q = new URLSearchParams(location.search);
-const LANG = Q.get('lang') === 'en' ? 'en' : 'cs';
+const LANG = [null, '', 'cs', 'sk'].includes(Q.get('lang')) ? 'cs' : 'en';   // widgets saved without a language are Czech
 const LOCALE = LANG === 'en' ? 'en-GB' : 'cs-CZ';
 const W = document.getElementById('w');
 const T = {

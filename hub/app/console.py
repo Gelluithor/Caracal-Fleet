@@ -123,6 +123,11 @@ async def console(ws: WebSocket, did: str):
         'cols': _size(hello.get('cols'), 20, 500, 80),
         'rows': _size(hello.get('rows'), 5, 200, 24),
     }
+    known = {x for x in (status.get('ip'), row['ip']) if x}
+    if p['host'] not in known and not user['access'].everywhere('console'):
+        # a user with the console of some devices must not reach other computers of the network through this server
+        audit(user, 'console.failed', did, {'target': p['host'], 'error': 'address not of this device'})
+        return await _fail(ws, 'forbidden')
     if not p['host'] or not p['username'] or not (p['password'] or p['private_key']):
         return await _fail(ws, 'missing_fields')
 

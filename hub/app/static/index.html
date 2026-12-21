@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="cs">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -29,10 +29,21 @@
         <p class="muted" data-i="loginSub"></p>
         <label><span data-i="username"></span><input id="loginUser" autocomplete="username" required></label>
         <label><span data-i="password"></span><input id="loginPass" type="password" autocomplete="current-password" required></label>
-        <label id="loginCodeRow" hidden><span data-i="totpCode"></span><input id="loginCode" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"></label>
-        <button class="btn primary block" data-i="signIn"></button>
+        <button class="btn primary block" id="loginBtn" data-i="signIn"></button>
+        <div class="login-or" id="loginOr" hidden><span data-i="loginOr"></span></div>
+        <button type="button" class="btn block passkey-btn" id="passkeyBtn" hidden></button>
         <a id="ssoBtn" class="btn block sso-btn" href="/api/sso/login" hidden></a>
-        <div id="loginError" class="form-error"></div>
+        <div id="loginError" class="form-error" role="alert"></div>
+      </form>
+      <form id="codeForm" class="login-card code-card" hidden>
+        <span class="code-mark" id="codeMark"></span>
+        <h2 id="codeTitle"></h2>
+        <p class="muted" id="codeSub"></p>
+        <div class="otp" id="loginOtp"><input inputmode="numeric" autocomplete="one-time-code" maxlength="8" aria-labelledby="codeTitle"><span aria-hidden="true"><i></i><i></i><i></i><b></b><i></i><i></i><i></i></span></div>
+        <label id="recoveryRow" hidden><span data-i="recoveryCode"></span><input id="recoveryInput" autocomplete="off" spellcheck="false" placeholder="a1b2-c3d4"></label>
+        <button class="btn primary block" id="codeBtn" data-i="codeVerify"></button>
+        <div class="code-links"><button type="button" class="link" id="codeBack" data-i="codeBack"></button><button type="button" class="link" id="codeSwitch"></button></div>
+        <div id="codeError" class="form-error" role="alert"></div>
       </form>
       <form id="setupForm" class="login-card" hidden>
         <div class="login-lang"><button type="button" data-lang="cs">CS</button><button type="button" data-lang="sk">SK</button><button type="button" data-lang="en">EN</button><button type="button" data-lang="de">DE</button><button type="button" data-lang="pl">PL</button></div>
@@ -91,6 +102,7 @@
 
   <dialog id="modal"></dialog>
   <div id="toasts"></div>
+  <script src="/static/signin.js?v={{VERSION}}"></script>
   <script src="/static/i18n.js?v={{VERSION}}"></script>
   <script src="/static/notify-style.js?v={{VERSION}}"></script>
   <script src="/static/app.js?v={{VERSION}}"></script>
