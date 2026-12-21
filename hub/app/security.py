@@ -26,6 +26,7 @@ import segno
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from . import passkeys
 from .core import BUILTIN_ROLES, USERNAME_RE, audit, cfg, check_password, current_user, db, make_session, save_cfg
 
 router = APIRouter()
@@ -89,11 +90,22 @@ def _qr_svg(uri):
     return out.getvalue().decode()
 
 
-@router.post('/api/me/totp/setup')
-def totp_setup(r: Request):
+def _account(r):
+    """The signed-in person with a password of their own (not an API token, not an account of single sign-on, whose
+    provider decides who gets in)."""
     u = current_user(r, None)
+    if not u['password_hash']:
+        raise HTTPException(403, 'forbidden')
     if u['password_hash'].startswith(SSO_PASSWORD):
         raise HTTPException(409, 'sso_user')
+    return u
+
+
+@router.post('/api/me/totp/setup')
+def totp_setup(r: Request):
+    u = _account(r)
+    if u['totp_secret']:   # replacing it needs turning it off, which needs the password (not only a stolen session)
+        raise HTTPException(409, 'already_exists')
     secret = base64.b32encode(secrets.token_bytes(20)).decode().rstrip('=')
     with db() as c:
         c.execute('UPDATE users SET totp_pending=? WHERE id=?', (secret, u['id']))
@@ -139,7 +151,62 @@ def totp_reset(uid: int, r: Request):
         if not row:
             raise HTTPException(404, 'not_found')
         c.execute("UPDATE users SET totp_secret='', totp_pending='', totp_recovery='', totp_last=0 WHERE id=?", (uid,))
+        c.execute('DELETE FROM passkeys WHERE user_id=?', (uid,))   # a lost phone may have held them too
     audit(u, 'user.totp_reset', row['username'])
+    return {'ok': True}
+
+
+# ---------------------------------------------------------------- passkeys (signing in with one: /api/login/passkey in main.py)
+
+APP_NAME = 'CARACAL Fleet'
+
+
+@router.get('/api/me/passkeys')
+def list_passkeys(r: Request):
+    u = _account(r)
+    with db() as c:
+        return [dict(x) for x in c.execute('SELECT id, name, rp_id, created, last_used FROM passkeys WHERE user_id=? ORDER BY id', (u['id'],))]
+
+
+@router.post('/api/me/passkeys/begin')
+async def begin_passkey(r: Request):
+    u = _account(r)
+    d = await _json(r)
+    if not check_password(str(d.get('password', '')), u['password_hash']):
+        raise HTTPException(400, 'wrong_password')
+    with db() as c:
+        have = [x['public'] for x in c.execute('SELECT public FROM passkeys WHERE user_id=?', (u['id'],))]
+    try:
+        return passkeys.begin_register(r.headers.get('host'), APP_NAME, u['id'], u['username'], have)
+    except passkeys.PasskeyError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post('/api/me/passkeys')
+async def add_passkey(r: Request):
+    u = _account(r)
+    d = await _json(r)
+    try:
+        k = passkeys.finish_register(d.get('key'), u['id'], d.get('response') if isinstance(d.get('response'), dict) else {})
+    except passkeys.PasskeyError as e:
+        raise HTTPException(400, str(e))
+    name = str(d.get('name') or '').strip()[:60] or k['rp_id']
+    with db() as c:
+        if c.execute('SELECT 1 FROM passkeys WHERE credential_id=?', (k['credential_id'],)).fetchone():
+            raise HTTPException(409, 'already_exists')
+        c.execute('INSERT INTO passkeys(user_id, credential_id, public, rp_id, sign_count, name, created) VALUES(?,?,?,?,?,?,?)',
+                  (u['id'], k['credential_id'], k['public'], k['rp_id'], k['sign_count'], name, time.time()))
+    audit(u, 'user.passkey_add', u['username'], {'name': name})
+    return {'ok': True}
+
+
+@router.delete('/api/me/passkeys/{kid}')
+def delete_passkey(kid: int, r: Request):
+    u = _account(r)
+    with db() as c:
+        if not c.execute('DELETE FROM passkeys WHERE id=? AND user_id=?', (kid, u['id'])).rowcount:
+            raise HTTPException(404, 'not_found')
+    audit(u, 'user.passkey_delete', u['username'])
     return {'ok': True}
 
 
@@ -254,10 +321,15 @@ def sso_callback(r: Request, code: str = '', state: str = '', error: str = ''):
     with db() as c:
         u = c.execute('SELECT * FROM users WHERE sso_subject=?', (subject,)).fetchone() \
             or c.execute('SELECT * FROM users WHERE username=?', (username,)).fetchone()
+        if u and u['sso_subject'] and u['sso_subject'] != subject:
+            # the name belongs to another identity of the provider already: whoever takes over (or picks) that name
+            # there must not get the account here; an administrator deletes or renames the account to allow it
+            audit(None, 'user.sso_refused', username, {'reason': 'linked to another identity'})
+            return _fail('sso_no_user')
         if not u and o['auto_create']:
             created = o['default_role'] if _role_exists(c, o['default_role']) else 'viewer'
             c.execute("INSERT INTO users(username, password_hash, role, language, enabled, created, sso_subject) "
-                      "VALUES(?,?,?,'cs',1,?,?)", (username, SSO_PASSWORD + secrets.token_hex(16), created, time.time(), subject))
+                      "VALUES(?,?,?,'en',1,?,?)", (username, SSO_PASSWORD + secrets.token_hex(16), created, time.time(), subject))
             u = c.execute('SELECT * FROM users WHERE username=?', (username,)).fetchone()
         if u and u['enabled'] and u['sso_subject'] != subject:
             c.execute('UPDATE users SET sso_subject=? WHERE id=?', (subject, u['id']))

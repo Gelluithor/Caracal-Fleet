@@ -2,7 +2,7 @@
 import json
 import time
 
-from .core import AGENT_VERSION, DATA, ONLINE_TIMEOUT, version_tuple
+from .core import AGENT_VERSION, DATA, ONLINE_TIMEOUT, version_key, version_tuple
 
 SCREENSHOTS = DATA / 'screenshots'
 
@@ -290,7 +290,7 @@ def build(row, failed_commands=0, full=False, latest_caracal=None):
     if isinstance(latest_caracal, dict):   # latest version per runtime: Docker image / classic release
         latest_caracal = latest_caracal.get(d['runtime'])
     if latest_caracal and d['online'] and not d['maintenance'] and 'caracal_version' in status \
-            and d['caracal_version'] != latest_caracal:
+            and d['caracal_version'] != latest_caracal and version_key(d['caracal_version']) <= version_key(latest_caracal):
         d['attention'].append({'code': 'caracal_outdated', 'level': 'info', 'detail': d['caracal_version'] or '?'})
     d['needs_attention'] = any(x['level'] in ('critical', 'warning') for x in d['attention'])
     if full:

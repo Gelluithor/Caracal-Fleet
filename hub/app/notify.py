@@ -221,7 +221,7 @@ async def _payload(r: Request):
         data = {k: v for k, v in r.query_params.items() if k not in ('token', 'group', 'location', 'device')}
         data['message'] = body or data.get('message', '')
         for key, names in (('title', ('Title', 'X-Title')), ('level', ('X-Level', 'Priority', 'X-Priority')),
-                           ('duration', ('X-Duration',)), ('key', ('X-Key',)), ('sound', ('X-Sound',))):
+                           ('duration', ('X-Duration',)), ('key', ('X-Key',)), ('sound', ('X-Sound',)), ('speak', ('X-Speak',))):
             value = next((r.headers[n] for n in names if r.headers.get(n)), None)
             if value and key not in data:
                 data[key] = value

@@ -37,7 +37,7 @@ TELEGRAM_API = 'https://api.telegram.org'
 TELEGRAM_TOKEN = re.compile(r'\d{3,15}:[A-Za-z0-9_-]{30,64}')
 TELEGRAM_CHAT = re.compile(r'-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31}')
 SECURITY = ('starttls', 'ssl', 'none')
-DEFAULTS = {'enabled': False, 'delay': 5, 'levels': ['critical'], 'recovery': True, 'language': 'cs',
+DEFAULTS = {'enabled': False, 'delay': 5, 'levels': ['critical'], 'recovery': True, 'language': 'en',
             'public_url': '', 'channels': [], 'fleet_updates': True,
             'smtp': {'host': '', 'port': 587, 'security': 'starttls', 'username': '', 'password': '', 'sender': ''}}
 _started = time.time()

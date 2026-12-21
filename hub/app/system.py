@@ -53,7 +53,9 @@ def logo_path():
 def public_info():
     logo = logo_path()
     from .security import public_sso
-    return {'setup_required': setup_required(), 'version': HUB_VERSION, 'sso': public_sso(),
+    with db() as c:
+        keys = bool(c.execute('SELECT 1 FROM passkeys LIMIT 1').fetchone())
+    return {'setup_required': setup_required(), 'passkeys': keys, 'version': HUB_VERSION, 'sso': public_sso(),
             'logo': f'/branding/logo?v={int(logo.stat().st_mtime)}' if logo else None}
 
 
@@ -62,7 +64,7 @@ async def setup(r: Request):
     """Create the first administrator. Only possible while no user exists, with the code from the log."""
     d = await _json(r)
     username, password = str(d.get('username', '')).strip(), str(d.get('password', ''))
-    language = d.get('language') if d.get('language') in LANGUAGES else 'cs'
+    language = d.get('language') if d.get('language') in LANGUAGES else 'en'
     with _setup_lock:
         if not setup_required():
             raise HTTPException(409, 'setup_done')

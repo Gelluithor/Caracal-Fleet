@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import HTTPException, Request
 
-HUB_VERSION = '4.26.0'
+HUB_VERSION = '5.0.0'
 APP_DIR = Path(__file__).resolve().parent
 BOOT = APP_DIR.parent / 'bootstrap'
 DATA = Path(os.getenv('CARACAL_HUB_DATA', '/var/lib/caracal-hub'))
@@ -199,6 +199,13 @@ def version_tuple(v):
     return tuple(int(x) for x in re.findall(r'\d+', str(v or ''))[:3]) or (0,)
 
 
+def version_key(v):
+    """The order of versions of CARACAL: until December 2026 they were dates (2026.12.14), since then they are numbers
+    like in the other projects (5.0.0). A date is always older, whatever its number says."""
+    t = version_tuple(v)
+    return (0 if t[0] >= 2000 else 1, *t)
+
+
 # ---------------------------------------------------------------- database
 
 @contextmanager
@@ -218,7 +225,7 @@ CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, token_hash TEXT, name TE
 CREATE TABLE IF NOT EXISTS commands(id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT, action TEXT,
   payload_json TEXT DEFAULT '{}', state TEXT, result TEXT, created REAL, updated REAL);
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, password_hash TEXT,
-  role TEXT DEFAULT 'viewer', language TEXT DEFAULT 'cs', enabled INTEGER DEFAULT 1, created REAL);
+  role TEXT DEFAULT 'viewer', language TEXT DEFAULT 'en', enabled INTEGER DEFAULT 1, created REAL);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, action TEXT, target TEXT,
   detail TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS device_groups(name TEXT PRIMARY KEY, description TEXT DEFAULT '', created REAL);
@@ -281,6 +288,9 @@ CREATE TABLE IF NOT EXISTS global_playlist_versions(id INTEGER PRIMARY KEY AUTOI
 CREATE TABLE IF NOT EXISTS api_tokens(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, token_hash TEXT UNIQUE, prefix TEXT,
   role TEXT, scope_json TEXT DEFAULT '', created REAL, created_by TEXT DEFAULT '', last_used REAL, expires REAL,
   enabled INTEGER DEFAULT 1);
+-- passkeys (hub/app/passkeys.py)
+CREATE TABLE IF NOT EXISTS passkeys(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, credential_id TEXT UNIQUE, public BLOB,
+  rp_id TEXT, sign_count INTEGER DEFAULT 0, name TEXT, created REAL, last_used REAL);
 -- customers in one Fleet (hub/app/tenants.py): they own locations
 CREATE TABLE IF NOT EXISTS tenants(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, created REAL);
 CREATE TABLE IF NOT EXISTS scheduled_tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, enabled INTEGER DEFAULT 1,
@@ -403,7 +413,7 @@ def _sync_admin(c, config):
         else:
             pw_hash, shown = 'legacy$' + legacy_hash, 'existing legacy administrator password'
         c.execute("INSERT INTO users(username, password_hash, role, language, enabled, created) "
-                  "VALUES('admin', ?, 'admin', 'cs', 1, ?)", (pw_hash, time.time()))
+                  "VALUES('admin', ?, 'admin', 'en', 1, ?)", (pw_hash, time.time()))
         print('INITIAL ADMIN USER: admin', flush=True)
         print('INITIAL ADMIN PASSWORD:', shown, flush=True)
     elif not has_users:
@@ -573,7 +583,7 @@ def public_user(u):
         access = x.get('access') or load_access(c, x)
         named = c.execute('SELECT name FROM roles WHERE key=?', (x['role'],)).fetchone() if x['role'] not in BUILTIN_ROLES else None
     return {'id': x['id'], 'username': x['username'], 'role': x['role'], 'role_name': named['name'] if named else '',
-            'language': x['language'] or 'cs',
+            'language': x['language'] or 'en',
             'permissions': access.permissions(), 'everywhere': access.everywhere_list(), 'scoped': access.scoped(),
             'totp': bool(x.get('totp_secret')), 'sso': str(x.get('password_hash') or '').startswith('sso$'),
             'must_change_password': bool(x.get('must_change_password')), 'prefs': user_prefs(x),

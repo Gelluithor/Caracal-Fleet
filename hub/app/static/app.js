@@ -14,7 +14,7 @@ const S = {
   shotBusy: new Set(),
   token: store.get('caracalToken', ''),
   me: null,
-  lang: store.get('caracalLang', 'cs'),
+  lang: store.get('caracalLang', 'en'),
   theme: store.get('caracalTheme', 'auto'),
   devices: [],
   agentVersion: '',
@@ -159,6 +159,8 @@ const ICONS = {
   location: 'M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   group: 'M3 7h7l2 2h9v11H3z',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  key: 'M15 7a4 4 0 1 1-3.9 5H9v3H6v3H3v-3l6.1-6.1A4 4 0 0 1 15 7zM16 8h.01',
   library: 'M4 4h6v16H4zM10 4h4v16h-4zM15 5l4-1 3 15-4 1z',
   timeline: 'M3 6h8M3 12h14M3 18h10M15 4v4M19 10v4M15 16v4',
   plays: 'M4 20V10M10 20V4M16 20v-8M22 20H2M7 7l5-3 5 6 4-3',
@@ -217,6 +219,8 @@ function applyStatic() {
   $$('[data-i]').forEach(el => { el.textContent = t(el.dataset.i); });
   $$('[data-lang]').forEach(b => b.classList.toggle('active', b.dataset.lang === S.lang));
   $('#loginUser').placeholder = 'admin';
+  codeTexts();
+  $('#passkeyBtn').innerHTML = `${icon('key')}<span>${t('passkeySignIn')}</span>`;
   const th = S.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : S.theme;
   document.documentElement.dataset.theme = th;
   $('#themeToggle').innerHTML = icon(S.theme === 'auto' ? 'auto' : S.theme === 'dark' ? 'moon' : 'sun');
@@ -247,24 +251,74 @@ async function setLang(l) {
   if (S.me) { api('/api/me', { method: 'PATCH', json: { language: l } }).catch(() => {}); buildNav(); render(true); }
 }
 
+let recovery = false;
+const otp = OtpField($('#loginOtp'), () => $('#codeForm').requestSubmit());
+function codeTexts() {
+  $('#codeMark').innerHTML = icon('shield');
+  $('#codeTitle').textContent = t(recovery ? 'recoveryCode' : 'codeTitle');
+  $('#codeSub').textContent = t(recovery ? 'recoverySub' : 'codeSub');
+  $('#codeSwitch').textContent = t(recovery ? 'codeUseApp' : 'codeNoPhone');
+  $('#loginOtp').hidden = recovery;
+  $('#recoveryRow').hidden = !recovery;
+}
+function showCode(on) {
+  $('#loginForm').hidden = on;
+  $('#codeForm').hidden = !on;
+  $('#codeError').textContent = $('#recoveryInput').value = '';
+  recovery = false;
+  otp.clear();
+  codeTexts();
+  if (on) otp.focus();
+}
+async function signedIn(d) {
+  S.token = d.token;
+  store.set('caracalToken', S.token);
+  if (!store.get('caracalLang')) S.lang = d.user.language;
+  $('#loginPass').value = '';
+  showCode(false);
+  await start();
+}
+async function postLogin(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+}
 async function doLogin(e) {
   e.preventDefault();
+  const btn = $('#loginBtn');
   $('#loginError').textContent = '';
+  btn.classList.add('busy');
   try {
-    const code = $('#loginCodeRow').hidden ? undefined : $('#loginCode').value.trim();
-    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: $('#loginUser').value.trim(), password: $('#loginPass').value, code }) });
-    const d = await r.json().catch(() => ({}));
-    if (d.detail === 'totp_required' || d.detail === 'invalid_totp') { $('#loginCodeRow').hidden = false; $('#loginCode').value = ''; $('#loginCode').focus(); }
-    if (!r.ok) throw new Error(d.detail || r.statusText);
-    $('#loginCodeRow').hidden = true;
-    $('#loginCode').value = '';
-    S.token = d.token;
-    store.set('caracalToken', S.token);
-    if (!store.get('caracalLang')) S.lang = d.user.language;
-    $('#loginPass').value = '';
-    await start();
-  } catch (err) { $('#loginError').textContent = errText(err); }
+    await signedIn(await postLogin('/api/login', { username: $('#loginUser').value.trim(), password: $('#loginPass').value }));
+  } catch (err) {
+    if (err.message === 'totp_required') showCode(true);
+    else $('#loginError').textContent = errText(err);
+  } finally { btn.classList.remove('busy'); }
+}
+async function doCode(e) {
+  e.preventDefault();
+  const code = recovery ? $('#recoveryInput').value.trim() : otp.value(), btn = $('#codeBtn');
+  if (!code || btn.classList.contains('busy')) return;
+  $('#codeError').textContent = '';
+  btn.classList.add('busy'); $('#loginOtp').classList.add('busy');
+  try {
+    await signedIn(await postLogin('/api/login', { username: $('#loginUser').value.trim(), password: $('#loginPass').value, code }));
+  } catch (err) {
+    $('#codeError').textContent = errText(err);
+    if (!recovery) { otp.clear(); otp.bad(); otp.focus(); }
+  } finally { btn.classList.remove('busy'); $('#loginOtp').classList.remove('busy'); }
+}
+const passkeyError = e => (e.name === 'NotAllowedError' ? t('passkeyCancelled') : e.name === 'InvalidStateError' ? t('err_already_exists') : errText(e));
+async function doPasskey() {
+  const btn = $('#passkeyBtn');
+  $('#loginError').textContent = '';
+  btn.classList.add('busy');
+  try {
+    const begun = await postLogin('/api/login/passkey/begin');
+    await signedIn(await postLogin('/api/login/passkey', { key: begun.key, response: await Passkey.get(begun.options) }));
+  } catch (err) { $('#loginError').textContent = passkeyError(err); }
+  finally { btn.classList.remove('busy'); }
 }
 
 let PUBLIC = {};
@@ -288,15 +342,23 @@ function logout() {
   S.token = '';
   S.me = null;
   store.set('caracalToken', null);
+  // nothing of the last user stays: the conversation with the assistant, the search
+  $('#assistPanel')?.remove(); $('#assistBtn')?.remove(); ASSIST.msgs = [];
+  closePalette();
   $('#shell').hidden = true;
   $('#login').hidden = false;
   $('#loginForm').hidden = !!PUBLIC.setup_required;
   $('#setupForm').hidden = !PUBLIC.setup_required;
   $('#changeForm').hidden = true;
-  $('#loginCodeRow').hidden = true;
+  showCode(false);
+  $('#loginForm').hidden = !!PUBLIC.setup_required;
   applyStatic();
   const sso = PUBLIC.sso || {};
   $('#ssoBtn').hidden = !sso.enabled;
+  const keys = PUBLIC.passkeys && !Passkey.problem();
+  $('#passkeyBtn').hidden = !keys;
+  $('#passkeyBtn').innerHTML = `${icon('key')}<span>${t('passkeySignIn')}</span>`;
+  $('#loginOr').hidden = !keys && !sso.enabled;
   $('#ssoBtn').textContent = t('ssoSignIn', { name: sso.label || 'SSO' });
 }
 
@@ -334,7 +396,7 @@ async function start() {
   try {
     S.me = await api('/api/me');
   } catch { logout(); return; }
-  if (!store.get('caracalLang')) S.lang = S.me.language || 'cs';
+  if (!store.get('caracalLang')) S.lang = S.me.language || 'en';
   await loadLang(S.lang);
   S.agentVersion = S.me.agent_version;
   if (S.me.must_change_password) {
@@ -1861,6 +1923,7 @@ function notifyDialog(ids) {
       <div class="row2"><label>${t('notifyLevel')}<select name="level">${choice(NOTIFY_LEVELS, 'info', 'notifyLevel_')}</select></label>
       <label>${t('notifyDuration')}<input name="duration" type="number" min="3" max="120" placeholder="${esc(t('notifyDurationDefault'))}"></label></div>
       <label>${t('notifySound')}<select name="sound"><option value="">${t('notifySoundBySettings')}</option><option value="1">${t('notifySoundPlay')}</option><option value="0">${t('notifySoundSilent')}</option></select></label>
+      <label>${t('speechTitle')}<select name="speak"><option value="">${t('notifySoundBySettings')}</option><option value="1">${t('yes')}</option><option value="0">${t('no')}</option></select></label>
       ${picture ? `<div class="row2"><label>${t('notifyPicture')}<select name="image"><option value="">${t('notifyPictureByLook')}</option>${['none', 'left', 'right', 'top', 'bottom', 'background'].map(v => `<option value="${v}">${t('notifyPicture_' + v)}</option>`).join('')}</select></label>
       <label>${t('notifyPictureSize')}<input name="image_size" type="number" min="10" max="60" step="5" placeholder="${esc(t('notifyPictureByLook'))}"></label></div>` : ''}</div>`,
     onSubmit: data => {
@@ -1868,6 +1931,7 @@ function notifyDialog(ids) {
       const payload = { title: data.title.trim(), message: data.message.trim(), level: data.level };
       if (data.duration) payload.duration = Number(data.duration);
       if (data.sound) payload.sound = data.sound === '1';
+      if (data.speak) payload.speak = data.speak === '1';
       if (data.image) payload.image = data.image;
       if (data.image_size) payload.image_size = Number(data.image_size);
       return ids.length === 1 ? sendCommand(ids[0], 'notify', payload) : sendBulk(ids, 'notify', payload);
@@ -1954,6 +2018,7 @@ const castPick = sel => `<label>${t('notifyCast')}<select name="cast">${choice(N
 function notifySettingsDialog(ids, current) {
   const s = { ...NOTIFY_DEFAULTS, ...(current || {}) };
   const cast = ids.length > 1 || !!(current && current.cast);   // one device: only a node that knows it
+  const speech = ids.length > 1 || !!(current && current.speech);   // CARACAL 5.0
   const numIn = (name, min, max, step = 1) => `<input name="${name}" type="number" min="${min}" max="${max}" step="${step}" value="${esc(s[name])}" required>`;
   modal({
     title: t('notifySettings'), wide: true,
@@ -1965,9 +2030,16 @@ function notifySettingsDialog(ids, current) {
       <div class="row2"><label>${t('notifySound')}<select name="sound">${choice(NOTIFY_SOUNDS, s.sound, 'notifySound_')}</select></label><label>${t('notifyVolume')}${numIn('volume', 0, 100, 10)}</label></div>
       <label>${t('notifySoundDevice')}<input name="sound_device" value="${esc(s.sound_device)}" pattern="[A-Za-z0-9:=,._\\-]*" placeholder="hdmi:CARD=vc4hdmi0,DEV=0"><small class="muted">${t('notifySoundDeviceHint')}</small></label>
       ${cast ? castPick(s.cast) : ''}
+      ${speech ? `<fieldset class="set-group"><legend>${t('speechTitle')}</legend><div class="row2"><label>${t('speechWhich')}<select name="speech">${choice(NOTIFY_SOUNDS, s.speech || 'off', 'speech_')}</select></label>
+        <label>${t('language')}<select name="speech_lang">${LANG_NAMES.map(([k, n]) => `<option value="${k}" ${k === (s.speech_lang || 'en') ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+        <label>${t('speechVoice')}<select name="speech_voice">${choice(['basic', 'natural'], s.speech_voice || 'basic', 'speechVoice_')}</select><small class="muted">${t('speechHint')}</small></label></fieldset>
+      <fieldset class="set-group"><legend>${t('quietTitle')}</legend><div class="row2"><label>${t('quietFrom')}<input type="time" name="quiet_from" value="${esc(s.quiet_from || '')}"></label><label>${t('quietTo')}<input type="time" name="quiet_to" value="${esc(s.quiet_to || '')}"></label></div>
+        <small class="muted">${t('quietHint')}</small></fieldset>` : ''}
       <div class="row2"><label>${t('notifyHistoryMax')}${numIn('history_max', 50, 5000, 50)}</label><label>${t('notifyHistoryDays')}${numIn('history_days', 1, 90)}</label></div></div>`,
     onSubmit: data => {
-      const payload = { enabled: !!data.enabled, position: data.position, sound: data.sound, sound_device: data.sound_device.trim(), ...(cast ? { cast: data.cast } : {}) };
+      const payload = { enabled: !!data.enabled, position: data.position, sound: data.sound, sound_device: data.sound_device.trim(), ...(cast ? { cast: data.cast } : {}),
+        ...(speech ? { speech: data.speech, speech_lang: data.speech_lang, speech_voice: data.speech_voice, quiet_from: data.quiet_from, quiet_to: data.quiet_to, quiet_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' } : {}) };
+      if (speech && !data.quiet_from !== !data.quiet_to) throw new Error('quiet_both');
       for (const k of ['duration', 'scale', 'max_queue', 'volume', 'history_max', 'history_days']) payload[k] = Number(data[k]);
       return ids.length === 1 ? sendCommand(ids[0], 'notify_settings', payload) : sendBulk(ids, 'notify_settings', payload);
     },
@@ -2356,7 +2428,7 @@ function userDialog(uid) {
         <button type="button" class="btn sm" data-gen-pw>${icon('refresh')}${t('pwGenerate')}</button></span></label>
       <label class="check must-change" ${u ? 'hidden' : ''}><input type="checkbox" name="must_change" ${u ? '' : 'checked'}><span>${t('pwMustChange')}<br><small class="muted">${t('pwMustChangeHint')}</small></span></label>
       <div class="row2"><label>${t('role')}<select name="role">${roleOptions(u ? u.role : 'viewer', true)}</select></label>
-      <label>${t('language')}<select name="language">${LANG_NAMES.map(([k, n]) => `<option value="${k}" ${(u?.language || 'cs') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <label>${t('language')}<select name="language">${LANG_NAMES.map(([k, n]) => `<option value="${k}" ${(u?.language || 'en') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
       ${(S.tenants || []).length && !S.me.tenant_id ? `<label>${t('tenant')}<select name="tenant_id"><option value="">${t('tenantNone')}</option>${S.tenants.map(x => `<option value="${x.id}" ${u && u.tenant_id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><small class="muted">${t('tenantUserHint')}</small></label>` : ''}
       ${scopeFields(u ? u.scope : { all: true })}
       ${groups.length ? `<div><span class="label">${t('userGroupsTab')}</span><div class="check-grid">${groups.map(g => `<label class="check"><input type="checkbox" data-group value="${g.id}" ${u && u.groups.includes(g.id) ? 'checked' : ''}><span>${esc(g.name)}<br><small class="muted">${esc(roleLabel(g.role))}</small></span></label>`).join('')}</div><small class="muted">${t('userGroupsMemberHint')}</small></div>` : ''}
@@ -2621,9 +2693,11 @@ const SETTINGS_VIEW = {
         <div class="form-actions"><button class="btn primary">${t('changePassword')}</button></div></form></section>
       ${S.me.sso ? `<section class="card"><h2>${t('totpTitle')}</h2><p class="muted">${t('totpSso')}</p></section>`
         : `<section class="card"><div class="card-head"><h2>${t('totpTitle')}</h2><span class="tag ${S.me.totp ? 'ok' : ''}">${t(S.me.totp ? 'totpOn' : 'totpOff')}</span></div>
-        <p class="muted">${t('totpHint')}</p><div class="form-actions start">${S.me.totp ? `<button class="btn danger" data-do="totpDisable">${t('totpDisable')}</button>` : `<button class="btn primary" data-do="totpSetup">${icon('lock')}${t('totpEnable')}</button>`}</div></section>`}
+        <p class="muted">${t('totpHint')}</p><div class="form-actions start">${S.me.totp ? `<button class="btn danger" data-do="totpDisable">${t('totpDisable')}</button>` : `<button class="btn primary" data-do="totpSetup">${icon('lock')}${t('totpEnable')}</button>`}</div></section>
+        <section class="card" id="passkeyCard"></section>`}
       <section class="card"><h2>${t('system')}</h2><dl class="kv"><dt>${t('hubVersion')}</dt><dd>${esc(S.me.hub_version)}</dd><dt>${t('agentVersion')}</dt><dd>${esc(S.me.agent_version)}</dd></dl></section>
       <section class="card"><h2>${t('shortcuts')}</h2>${shortcutsHtml()}</section>`;
+    drawPasskeys();
   },
   async install(root) {
     root.innerHTML = `<section class="card"><div class="empty">…</div></section>`;
@@ -4775,6 +4849,10 @@ async function tick() {
 }
 
 $('#loginForm').addEventListener('submit', doLogin);
+$('#codeForm').addEventListener('submit', doCode);
+$('#passkeyBtn').onclick = doPasskey;
+$('#codeBack').onclick = () => { showCode(false); $('#loginPass').focus(); };
+$('#codeSwitch').onclick = () => { recovery = !recovery; $('#codeError').textContent = ''; codeTexts(); if (recovery) $('#recoveryInput').focus(); else otp.focus(); };
 $('#changeForm').addEventListener('submit', doChangePassword);
 $('#chLogout').onclick = () => logout();
 $$('[data-lang]').forEach(b => { b.onclick = () => setLang(b.dataset.lang); });
@@ -5067,6 +5145,16 @@ async function taskDialog(id = null, preset = '') {
   });
 }
 
+async function drawPasskeys() {
+  const el = $('#passkeyCard');
+  if (!el) return;
+  const list = await api('/api/me/passkeys').catch(() => []), why = Passkey.problem();
+  el.innerHTML = `<div class="card-head"><h2>${t('passkeys')}</h2>${list.length ? `<span class="tag ok">${list.length}</span>` : ''}</div><p class="muted">${t('passkeysHint')}</p>
+    ${list.length ? `<ul class="passkey-list">${list.map(k => `<li>${icon('key')}<span><b>${esc(k.name)}</b><small>${esc(k.rp_id)} · ${t('passkeyUsed')}: ${dt(k.last_used)}</small></span>
+      <button type="button" class="icon-btn danger" data-do="passkeyDelete" data-id="${k.id}" data-name="${esc(k.name)}" title="${t('delete')}" aria-label="${t('delete')}">${icon('trash')}</button></li>`).join('')}</ul>` : ''}
+    ${why ? `<div class="note">${t('passkeyWhy_' + why)}</div>` : `<div class="form-actions start"><button type="button" class="btn" data-do="passkeyAdd">${icon('plus')}${t('passkeyAdd')}</button></div>`}`;
+}
+
 Object.assign(ACTIONS_UI, {
   schedEdit(b) { scheduleDialog(b.dataset.id || null, b.dataset.preset || ''); },
   async totpSetup() {
@@ -5075,9 +5163,11 @@ Object.assign(ACTIONS_UI, {
       title: t('totpEnable'), submit: t('totpConfirm'),
       body: `<div class="form"><p class="muted">${t('totpScan')}</p><div class="totp-qr">${s.qr}</div>
         <details><summary>${t('totpManual')}</summary><code class="secret">${esc(s.secret.match(/.{1,4}/g).join(' '))}</code></details>
-        <label>${t('totpCode')}<input name="code" inputmode="numeric" autocomplete="one-time-code" required></label></div>`,
-      onSubmit: async data => {
-        const r = await api('/api/me/totp/enable', { method: 'POST', json: { code: data.code } });
+        <div class="otp" id="setupOtp"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" aria-label="${esc(t('totpCode'))}"><span aria-hidden="true"><i></i><i></i><i></i><b></b><i></i><i></i><i></i></span></div></div>`,
+      onOpen: form => { form._otp = OtpField($('#setupOtp', form), null); form._otp.focus(); },
+      onSubmit: async (data, form) => {
+        let r;
+        try { r = await api('/api/me/totp/enable', { method: 'POST', json: { code: data.code } }); } catch (e) { const f = $('#setupOtp input'); f.value = ''; f.dispatchEvent(new Event('input')); f.focus(); throw e; }
         S.me.totp = true;
         modal({ title: t('totpRecovery'), body: `<div class="form"><p class="muted">${t('totpRecoveryHint')}</p><pre class="code" id="recCodes">${r.recovery_codes.join('\n')}</pre>
           <div class="form-actions start"><button type="button" class="btn sm" data-copy="recCodes">${icon('copy')}${t('copy')}</button></div></div>`,
@@ -5086,6 +5176,28 @@ Object.assign(ACTIONS_UI, {
         return false;
       },
     });
+  },
+  passkeyAdd() {
+    modal({
+      title: t('passkeyAdd'), submit: t('continue'),
+      body: `<div class="form"><label>${t('name')}<input name="name" maxlength="60" value="Bitwarden" required></label>
+        <label>${t('currentPassword')}<input type="password" name="password" autocomplete="current-password" required></label><p class="muted">${t('passkeyAddHint')}</p></div>`,
+      onSubmit: async data => {
+        const begun = await api('/api/me/passkeys/begin', { method: 'POST', json: { password: data.password } });
+        let response;
+        try { response = await Passkey.create(begun.options); } catch (e) { throw new Error(passkeyError(e)); }
+        await api('/api/me/passkeys', { method: 'POST', json: { key: begun.key, name: data.name, response } });
+        PUBLIC.passkeys = true;
+        toast(t('passkeyAdded'));
+        drawPasskeys();
+      },
+    });
+  },
+  async passkeyDelete(b) {
+    if (!await confirmBox(t('passkeyDeleteConfirm', { name: esc(b.dataset.name) }))) return;
+    await api('/api/me/passkeys/' + b.dataset.id, { method: 'DELETE' });
+    toast(t('saved'));
+    drawPasskeys();
   },
   totpDisable() {
     modal({
@@ -6002,13 +6114,14 @@ SETTINGS_VIEW.assistant = async root => {
   const local = o.local_models;
   const opt = (v, cur) => `<label class="radio-card"><input type="radio" name="provider" value="${v}" ${v === cur ? 'checked' : ''}><span><b>${t('assistantProvider_' + v)}</b><small>${t('assistantProviderHint_' + v)}</small></span></label>`;
   root.innerHTML = `<section class="card"><h2>${t('assistant')}</h2><p class="muted">${t('assistantSettingsHint')}</p>
-    <form id="asForm" class="form"><div class="radio-cards">${['off', 'builtin', 'local', 'anthropic', 'openai', 'compatible'].map(v => opt(v, o.provider)).join('')}</div>
+    <form id="asForm" class="form"><div class="radio-cards">${['off', 'builtin', 'local', 'anthropic', 'openai', 'mistral', 'nebius', 'compatible'].map(v => opt(v, o.provider)).join('')}</div>
       <div data-p="local" class="note info">${local === null ? t('assistantLocalMissing') : local.length ? t('assistantLocalReady', { models: local.join(', ') }) : t('assistantLocalEmpty')}
         ${local !== null ? `<div class="form-actions start"><button type="button" class="btn sm" id="asPull">${icon('download')}${t('assistantPull')}</button><span class="muted" id="asPullState"></span></div>` : ''}</div>
-      <div data-p="local anthropic openai compatible"><label>${t('assistantModel')}<input name="model" value="${esc(o.model)}" placeholder="${esc(o.default_models[o.provider] || '')}" spellcheck="false"><small class="muted" id="asModelHint"></small></label></div>
+      <div data-p="local anthropic openai mistral nebius compatible"><label>${t('assistantModel')}<input name="model" list="asModels" value="${esc(o.model)}" placeholder="${esc(o.default_models[o.provider] || '')}" spellcheck="false"><small class="muted" id="asModelHint"></small></label><datalist id="asModels"></datalist></div>
       <div data-p="compatible"><label>${t('assistantUrl')}<input name="base_url" type="url" value="${esc(o.base_url)}" placeholder="http://ollama.lan:11434" spellcheck="false"></label></div>
-      <div data-p="anthropic openai compatible"><label>${t('assistantKey')}<input name="api_key" type="password" value="${esc(o.api_key)}" autocomplete="off" spellcheck="false"></label></div>
-      <div data-p="anthropic openai compatible" class="note warn">${icon('attention')}<div><b>${t('assistantExternalTitle')}</b><p>${t('assistantExternalWarning')}</p>
+      <div data-p="anthropic openai mistral nebius compatible"><label>${t('assistantKey')}<input name="api_key" type="password" value="${esc(o.api_key)}" autocomplete="off" spellcheck="false"><small class="muted" id="asKeyHint"></small></label></div>
+      <div data-p="openai mistral nebius compatible" class="assist-try"><div class="form-actions start"><button type="button" class="btn sm" id="asModelsBtn">${icon('download')}${t('assistantListModels')}</button><button type="button" class="btn sm" id="asTest">${icon('play')}${t('assistantTry')}</button></div><div id="asTryState" aria-live="polite"></div></div>
+      <div data-p="anthropic openai mistral nebius compatible" class="note warn">${icon('attention')}<div><b>${t('assistantExternalTitle')}</b><p>${t('assistantExternalWarning')}</p>
         <label class="check"><input type="checkbox" name="external_ack" ${o.external && o.external_ack ? 'checked' : ''}>${t('assistantExternalAck')}</label>
         ${o.external_ack ? `<small class="muted">${t('assistantAckBy', { user: esc(o.external_ack.username), time: dt(o.external_ack.time) })}</small>` : ''}</div></div>
       <div class="form-actions"><button class="btn primary">${t('save')}</button></div></form></section>`;
@@ -6018,9 +6131,25 @@ SETTINGS_VIEW.assistant = async root => {
     $$('[data-p]', form).forEach(x => { x.hidden = !x.dataset.p.split(' ').includes(p); });
     form.model.placeholder = o.default_models[p] || '';
     $('#asModelHint', form).textContent = t('assistantModelHint_' + p);
+    $('#asKeyHint', form).textContent = p === 'mistral' ? 'console.mistral.ai → API keys' : p === 'nebius' ? 'tokenfactory.nebius.com → API keys' : '';
+    if (form.dataset.p !== p) { $('#asModels', form).innerHTML = ''; $('#asTryState', form).textContent = ''; if (form.dataset.p) { form.model.value = p === o.provider ? o.model : ''; form.api_key.value = p === o.provider ? o.api_key : ''; } form.dataset.p = p; }
   };
   form.onchange = sync;
   sync();
+  // trying the provider before saving: the models it offers with this key, and one short question
+  const attempt = async (btn, path, done) => {
+    const state = $('#asTryState', form);
+    btn.classList.add('busy'); btn.disabled = true; state.textContent = '';
+    try { done(await api('/api/assistant/' + path, { method: 'POST', json: Object.fromEntries(new FormData(form)) }), state); }
+    catch (e) { state.innerHTML = `<div class="note bad">${esc(errText(e))}</div>`; }
+    finally { btn.classList.remove('busy'); btn.disabled = false; }
+  };
+  $('#asModelsBtn', form).onclick = e => attempt(e.currentTarget, 'models', (r, state) => {
+    $('#asModels', form).innerHTML = r.models.map(m => `<option value="${esc(m)}">`).join('');
+    state.textContent = t('assistantModelsFound', { n: r.models.length });
+    form.model.focus();
+  });
+  $('#asTest', form).onclick = e => attempt(e.currentTarget, 'test', (r, state) => { state.innerHTML = `<div class="note ok">${icon('check')}${t('assistantWorks', { model: esc(r.model), s: r.seconds })}</div><blockquote>${assistantHtml(r.answer)}</blockquote>`; });
   const pull = $('#asPull', form);
   if (pull) pull.onclick = async () => {
     pull.disabled = true;
