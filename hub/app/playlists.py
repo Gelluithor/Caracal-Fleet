@@ -210,7 +210,8 @@ def _validate_item(c, d, kind, old_secrets=None):
     elif kind == 'camera':
         if not item['name']:
             raise HTTPException(400, 'name_required')
-        public, secrets_ = _camera_streams(d.get('streams'), old_secrets or [])
+        from .elenvar_link import resolve
+        public, secrets_ = _camera_streams(resolve(d.get('streams')), old_secrets or [])
         item['source'] = json.dumps({'streams': public, 'layout': d.get('layout') if d.get('layout') in CAMERA_LAYOUTS
                                      else 'auto', 'audio': bool(d.get('audio'))}, ensure_ascii=False)
         item['secret_json'] = json.dumps(secrets_)

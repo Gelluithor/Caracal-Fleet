@@ -101,6 +101,10 @@ the node, and camera passwords are never shown and leave the command history onc
   each stream before it goes on the screen; their passwords stay on the node, encrypted. Cameras can also be part of
   a global playlist (agent 4.17 and newer): Fleet then keeps their passwords to hand them to the nodes, never shows
   them and removes them from the command history once delivered
+- **Cameras from [Elenvar](https://gelluithor.dev/elenvar/)** (Hikvision recorders, Elenvar 1.4 and newer): an
+  administrator pastes one connection code, then anyone who may change content picks cameras by their pictures, for one
+  screen, many screens or a global playlist (*Add → Camera → Cameras from Elenvar*). The screens play them straight from
+  Elenvar and never get the password of a recorder
 - **Content with a validity:** any item (also in global playlists) can play only from / until a time – a weekend
   offer goes on and off the screens by itself
 - **Websites in dark mode:** per node or per website and Grafana collection – the sites' own dark look or forced

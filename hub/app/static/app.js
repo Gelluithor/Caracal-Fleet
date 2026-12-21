@@ -4103,7 +4103,82 @@ async function cameraPreview(deviceId, payload, box) {
   } catch (e) { box.innerHTML = `<div class="note warn">${esc(errText(e))}</div>`; }
 }
 // pid: a camera of a global playlist (stored in Fleet); finding and previews then go through a node chosen in the dialog
+// Cameras from Elenvar: the code is pasted once (by an administrator), then the cameras are picked with their pictures.
+async function elenvarDialog(deviceId, targets = null, pid = null) {
+  const again = () => elenvarDialog(deviceId, targets, pid);
+  const st = await api('/api/elenvar').catch(() => ({ connected: false }));
+  if (!st.connected) return elenvarConnect(again);
+  let list;
+  try { list = await api('/api/elenvar/cameras'); } catch (e) { toast(errText(e), 'err'); return elenvarConnect(again, st); }
+  const groups = {};
+  list.cameras.forEach(c => { (groups[c.recorder] = groups[c.recorder] || []).push(c); });
+  const urls = [];
+  const dlg = modal({
+    title: t('elvFrom'), wide: true, submit: t('add'),
+    body: `<div class="form"><div class="elv-conn"><span><b>${esc(list.display)}</b><small class="muted">${esc(st.url)}</small></span>${can('settings') ? `<button type="button" class="btn sm" data-elv-change>${t('elvChange')}</button>` : ''}</div>
+      ${Object.entries(groups).map(([r, cams]) => `<h3>${esc(r)}</h3><div class="elv-grid">${cams.map(c => `<label class="elv-cam"><input type="checkbox" name="cam" value="${c.id}" data-name="${esc(c.name)}"><img alt="" data-shot="${c.id}">
+        <span>${esc(c.name)}${c.state === 'online' ? '' : ` <i class="tag bad">${t('offline')}</i>`}</span></label>`).join('')}</div>`).join('') || `<div class="note">${t('elvNone')}</div>`}
+      <div class="row2"><label>${t('elvMode')}<select name="mode"><option value="grid">${t('elvGrid')}</option><option value="single">${t('elvSingle')}</option></select></label>
+        <label>${t('durationSec')}<input name="duration" type="number" min="5" value="30" required></label></div>
+      <label>${t('name')}<input name="name" maxlength="200" placeholder="${esc(t('elvNameHint'))}"></label>
+      ${targets ? `<p class="muted">${t('addToSelected', { n: targets.length })}</p>` : pid ? '' : `<details><summary>${t('alsoAddTo')}</summary>${targetPicker(deviceId, [], d => (d.capabilities || {}).add_camera === true)}</details>`}</div>`,
+    onOpen: form => {
+      bindTargetPicker(form);
+      const change = $('[data-elv-change]', form);
+      if (change) change.onclick = () => elenvarConnect(again, st);
+      // the pictures need the session in a header, so they are fetched, a few at a time
+      const queue = $$('[data-shot]', form), next = async () => {
+        const img = queue.shift();
+        if (!img || !img.isConnected) return;
+        try {
+          const r = await fetch(`/api/elenvar/cameras/${img.dataset.shot}/snapshot`, { headers: { Authorization: 'Bearer ' + S.token } });
+          if (!r.ok) throw new Error('x');
+          urls.push(img.src = URL.createObjectURL(await r.blob()));
+        } catch { img.classList.add('none'); img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; }
+        next();
+      };
+      next(); next(); next();
+    },
+    onSubmit: async data => {
+      const picked = $$('#modal [name=cam]:checked').map(x => ({ id: Number(x.value), name: x.dataset.name })), name = data.name.trim(), grid = data.mode === 'grid';
+      if (!picked.length) throw new Error('elenvar_pick');
+      if (grid && picked.length > 9) throw new Error('invalid_streams');
+      const ids = pid ? [] : targets || [deviceId, ...pickedTargets(data)];
+      for (const cams of grid ? [picked] : picked.map(p => [p])) {
+        // one camera fills the screen: its main stream; several of them: the smaller ones, so the boards keep up
+        const payload = { name: (grid || picked.length === 1 ? name : name && `${name} · ${cams[0].name}`) || cams.map(c => c.name).join(', ').slice(0, 200), duration: Number(data.duration), layout: 'auto', audio: false,
+          streams: cams.map(c => ({ elenvar: c.id, name: c.name, quality: cams.length === 1 ? 'main' : 'sub' })) };
+        if (pid) await api(`/api/global-playlists/${pid}/items`, { method: 'POST', json: { kind: 'camera', ...payload } });
+        else await (ids.length === 1 ? sendCommand(ids[0], 'add_camera', payload) : sendBulk(ids, 'add_camera', payload));
+      }
+      if (pid) { toast(t('saved')); render(); }
+    },
+  });
+  if (dlg && dlg.addEventListener) dlg.addEventListener('close', () => urls.forEach(u => URL.revokeObjectURL(u)), { once: true });
+}
+function elenvarConnect(then, st = null) {
+  if (!can('settings')) return toast(t('elvAskAdmin'), 'warn');
+  modal({
+    title: t('elvConnect'), submit: t('elvConnectBtn'),
+    body: `<div class="form"><p class="muted">${t('elvConnectHint')}</p>
+      <label>${t('elvCode')}<textarea name="code" rows="4" required spellcheck="false" placeholder="elenvar1.…"></textarea></label>
+      <label class="check" data-elv-insecure hidden><input type="checkbox" name="insecure">${t('elvInsecure')}</label>
+      ${st ? `<div class="form-actions start"><button type="button" class="btn sm danger" data-elv-off>${t('elvDisconnect')}</button></div>` : ''}</div>`,
+    onOpen: form => { const off = $('[data-elv-off]', form); if (off) off.onclick = async () => { await api('/api/elenvar', { method: 'DELETE' }); $('#modal').close(); toast(t('elvDisconnected')); }; },
+    onSubmit: async data => {
+      try { await api('/api/elenvar', { method: 'PUT', json: { code: data.code, insecure: !!data.insecure } }); } catch (e) {
+        if (e.message === 'elenvar_certificate') $('[data-elv-insecure]').hidden = false;
+        throw e;
+      }
+      toast(t('elvConnected'));
+      await then();
+      return false;
+    },
+  });
+}
+
 function cameraDialog(deviceId, cam = null, targets = null, pid = null) {
+  const item = { deviceId };   // the device of the item; for a global playlist deviceId is only the one that looks for cameras
   let src = { streams: [{}], layout: 'auto' };
   if (cam) { try { src = { ...src, ...JSON.parse(cam.source || '{}') }; } catch { /* ignore */ } }
   if (pid && cam) src = { ...src, streams: cam.streams, layout: cam.layout, audio: cam.audio };
@@ -4113,6 +4188,7 @@ function cameraDialog(deviceId, cam = null, targets = null, pid = null) {
   modal({
     title: cam ? t('camEdit') : t('add_camera'), wide: true, submit: cam ? t('save') : t('add'),
     body: `<div class="form"><p class="muted">${t(pid ? 'camHintGlobal' : 'camHint')}</p>
+      ${cam || S.me.tenant_id ? '' : `<div class="note info elv-offer">${icon('eye')}<div>${t('elvOffer')}</div><button type="button" class="btn sm" data-elenvar>${t('elvFrom')}</button></div>`}
       <div class="row2"><label>${t('name')}<input name="name" required value="${esc(cam ? cam.name : '')}"></label>
       <label>${t('durationSec')}<input name="duration" type="number" min="5" value="${esc(cam ? cam.duration : 30)}" required></label></div>
       <div class="row2"><label>${t('camLayout')}<select name="layout">${layouts.map(([v, l]) => `<option value="${v}" ${src.layout === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -4130,6 +4206,8 @@ function cameraDialog(deviceId, cam = null, targets = null, pid = null) {
     onOpen: form => {
       bindTargetPicker(form);
       const rows = $('#camRows', form), ov = k => $(`[data-onvif="${k}"]`, form);
+      const fromElenvar = $('[data-elenvar]', form);
+      if (fromElenvar) fromElenvar.onclick = () => elenvarDialog(item.deviceId, targets, pid);
       const viaSel = $('[data-via]', form);
       if (viaSel) viaSel.onchange = () => { deviceId = viaSel.value; };
       const preview = pid ? via.some(d => (d.capabilities || {}).camera_preview === true) : (dev(deviceId)?.capabilities || {}).camera_preview === true;

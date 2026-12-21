@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from . import access, approvals, assistant, documents, integrations, reports, tenants, console, images, library, monitor, notify, offsite, passkeys, plays, playlists, provisioning, proxy, releases, rollout, schedule, sdcard, security, system, takeover, templates, timeline, widgets
+from . import access, approvals, assistant, documents, integrations, reports, tenants, console, elenvar_link, images, library, monitor, notify, offsite, passkeys, plays, playlists, provisioning, proxy, releases, rollout, schedule, sdcard, security, system, takeover, templates, timeline, widgets
 from .core import (ACTIONS, AGENT_VERSION, BOOT, DEVICE_PERMISSIONS, FILES, HUB_VERSION, LANGUAGES, ONLINE_TIMEOUT, APP_DIR, require_device,
                    audit, cfg, check_password, cleanup_files, current_user, db, device_auth, hash_password, init,
                    make_session, new_batch, public_user, queue_command, redact, redact_json, scrub_secrets,
@@ -58,6 +58,7 @@ app.include_router(library.router)      # the media library
 app.include_router(widgets.router)      # feeds for the widget preview
 app.include_router(integrations.router) # API tokens and webhooks
 app.include_router(documents.router)    # PDF and presentations as pictures
+app.include_router(elenvar_link.router) # cameras picked from Elenvar
 app.include_router(reports.router)      # monthly reports
 app.include_router(tenants.router)      # customers in one Fleet
 
@@ -912,7 +913,7 @@ def validate_camera(d, edit=False):
         raise HTTPException(400, 'name_required')
     if d.get('duration') not in (None, ''):
         out.update(validate_timing({'duration': d['duration']}))
-    streams = d.get('streams')
+    streams = elenvar_link.resolve(d.get('streams'))
     if not isinstance(streams, list) or not 1 <= len(streams) <= CAMERA_MAX:
         raise HTTPException(400, 'invalid_streams')
     out['streams'] = []
