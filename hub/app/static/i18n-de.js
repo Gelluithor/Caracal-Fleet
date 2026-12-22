@@ -502,7 +502,7 @@ I18N.de = {
     speechVoice: 'Stimme',
     speechVoice_basic: 'Einfach (Roboter)',
     speechVoice_natural: 'Natürlich',
-    speechHint: 'CARACAL 5.0 und neuer. Die natürliche Stimme wird einmal in der Verwaltung des Geräts geladen; bis dahin liest die einfache.',
+    speechHint: 'CARACAL 5.2 erkennt die Sprache des Textes und lädt die natürliche Stimme selbst; die gewählte Sprache gilt, wenn der Text sie nicht verrät. Eine ältere Version liest in der gewählten Sprache und die Stimme wird in der Verwaltung des Geräts geladen.',
     quietTitle: 'Ruhezeiten',
     quietFrom: 'Von',
     quietTo: 'Bis',

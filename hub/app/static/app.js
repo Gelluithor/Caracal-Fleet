@@ -2032,7 +2032,7 @@ function notifySettingsDialog(ids, current) {
       ${cast ? castPick(s.cast) : ''}
       ${speech ? `<fieldset class="set-group"><legend>${t('speechTitle')}</legend><div class="row2"><label>${t('speechWhich')}<select name="speech">${choice(NOTIFY_SOUNDS, s.speech || 'off', 'speech_')}</select></label>
         <label>${t('language')}<select name="speech_lang">${LANG_NAMES.map(([k, n]) => `<option value="${k}" ${k === (s.speech_lang || 'en') ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-        <label>${t('speechVoice')}<select name="speech_voice">${choice(['basic', 'natural'], s.speech_voice || 'basic', 'speechVoice_')}</select><small class="muted">${t('speechHint')}</small></label></fieldset>
+        <label>${t('speechVoice')}<select name="speech_voice">${choice(['natural', 'basic'], s.speech_voice || 'natural', 'speechVoice_')}</select><small class="muted">${t('speechHint')}</small></label></fieldset>
       <fieldset class="set-group"><legend>${t('quietTitle')}</legend><div class="row2"><label>${t('quietFrom')}<input type="time" name="quiet_from" value="${esc(s.quiet_from || '')}"></label><label>${t('quietTo')}<input type="time" name="quiet_to" value="${esc(s.quiet_to || '')}"></label></div>
         <small class="muted">${t('quietHint')}</small></fieldset>` : ''}
       <div class="row2"><label>${t('notifyHistoryMax')}${numIn('history_max', 50, 5000, 50)}</label><label>${t('notifyHistoryDays')}${numIn('history_days', 1, 90)}</label></div></div>`,
