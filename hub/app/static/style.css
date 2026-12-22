@@ -1267,3 +1267,18 @@ fieldset.set-group { margin: 0; padding: 14px; border: 0; border-radius: var(--r
 fieldset.set-group legend { float: left; padding: 0; font-weight: 600; }
 .assist-try { display: grid; gap: 8px; }
 .assist-try blockquote { margin: 0; padding: 10px 14px; border-radius: var(--r); background: var(--fill-2); white-space: pre-wrap; }
+
+/* ---------- cameras picked from Elenvar */
+.elv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.form .elv-cam { position: relative; display: grid; gap: 6px; padding: 6px; border-radius: 12px; background: var(--panel-2); cursor: pointer; box-shadow: inset 0 0 0 1px transparent; }
+.elv-cam input { position: absolute; top: 12px; left: 12px; width: 18px; height: 18px; z-index: 1; }
+.elv-cam img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: var(--screen); }
+.elv-cam img.none { opacity: .35; }
+.elv-cam span { padding: 0 4px 2px; overflow-wrap: anywhere; }
+.elv-cam i { font-style: normal; }
+.elv-cam:has(input:checked) { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.elv-cam:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.elv-conn { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.elv-conn span { display: grid; min-width: 0; }
+.elv-offer { align-items: center; }
+.elv-offer > div { flex: 1; }
