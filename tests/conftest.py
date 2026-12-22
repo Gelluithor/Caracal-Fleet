@@ -62,6 +62,10 @@ def pytest_sessionfinish(session, exitstatus):
 
 @pytest.fixture(scope='session')
 def hub_app():
+    # Tests drive the schedule with their own clock through schedule.tick(). The background loop runs on the real
+    # clock, and a pass in the middle of such a test would queue commands for the real time of day.
+    from app import schedule
+    schedule.start = lambda: None
     from app.main import app
     return app
 
