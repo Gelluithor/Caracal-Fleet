@@ -502,7 +502,7 @@ I18N.pl = {
     speechVoice: 'Głos',
     speechVoice_basic: 'Podstawowy (robot)',
     speechVoice_natural: 'Naturalny',
-    speechHint: 'CARACAL 5.0 i nowszy. Naturalny głos pobiera się raz w administracji urządzenia; do tego czasu czyta podstawowy.',
+    speechHint: 'CARACAL 5.2 rozpoznaje język tekstu i sam pobiera naturalny głos; wybrany język jest używany, gdy nie da się go rozpoznać. Starsza wersja czyta w wybranym języku, a głos pobiera się w administracji urządzenia.',
     quietTitle: 'Godziny ciszy',
     quietFrom: 'Od',
     quietTo: 'Do',

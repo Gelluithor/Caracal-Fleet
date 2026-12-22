@@ -502,7 +502,7 @@ I18N.sk = {
     speechVoice: 'Hlas',
     speechVoice_basic: 'Základný (robotický)',
     speechVoice_natural: 'Prirodzený',
-    speechHint: 'CARACAL 5.0 a novší. Prirodzený hlas sa raz stiahne v administrácii zariadenia, dovtedy číta základný.',
+    speechHint: 'CARACAL 5.2 spozná jazyk z textu a prirodzený hlas si stiahne sám; vybraný jazyk použije, keď ho z textu nespozná. V staršej verzii číta vybraný jazyk a hlas sa sťahuje v administrácii zariadenia.',
     quietTitle: 'Tichý režim',
     quietFrom: 'Od',
     quietTo: 'Do',
